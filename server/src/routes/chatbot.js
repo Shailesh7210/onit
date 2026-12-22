@@ -57,32 +57,34 @@ router.post('/', async (req, res) => {
         .filter(Boolean)
         .join('\n');
 
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `You are ONIT Services concise support assistant. Answer in 1-2 short factual sentences using only this live data:\n${contextLines}\n\nUser: ${message}`,
-                    },
-                  ],
-                },
-              ],
-            }),
+      for (const modelName of ['gemini-3.5-flash-lite', 'gemini-flash-latest']) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `You are ONIT Services concise support assistant. Answer in 1-2 short factual sentences using only this live data:\n${contextLines}\n\nUser: ${message}`,
+                      },
+                    ],
+                  },
+                ],
+              }),
+            }
+          );
+          const json = await resp.json();
+          const aiText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (aiText) {
+            return res.json({ reply: aiText.trim(), source: 'gemini' });
           }
-        );
-        const json = await resp.json();
-        const aiText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (aiText) {
-          return res.json({ reply: aiText.trim(), source: 'gemini' });
+        } catch (err) {
+          console.warn(`[Gemini:${modelName}] Fallback:`, err.message);
         }
-      } catch (err) {
-        console.warn('[Gemini] Fallback to rule engine:', err.message);
       }
     }
 
