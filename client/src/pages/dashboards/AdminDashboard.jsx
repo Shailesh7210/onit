@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navigate } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   LayoutDashboard,
   Users,
@@ -18,9 +19,12 @@ import {
   FileEdit,
   Shield,
   Trash2,
+  QrCode,
+  RefreshCw,
 } from 'lucide-react';
 import DashboardShell from '../../components/DashboardShell';
 import { useApp } from '../../context/AppContext';
+import { apiRequest } from '../../services/api';
 
 const TABS = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -36,6 +40,7 @@ const TABS = [
   { id: 'chatbot', label: 'Chatbot KB', icon: MessageSquare },
   { id: 'payments', label: 'Payments', icon: CreditCard },
   { id: 'reports', label: 'Reports & Leads', icon: BarChart },
+  { id: 'whatsapp', label: 'WhatsApp QR', icon: QrCode },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'cms', label: 'Website CMS', icon: FileEdit },
   { id: 'rbac', label: 'RBAC Permissions', icon: Shield },
@@ -77,6 +82,35 @@ export default function AdminDashboard() {
     thumbnailLabel: 'ONIT Video',
   });
   const [faqInput, setFaqInput] = useState({ q: '', a: '' });
+  const [waState, setWaState] = useState({
+    status: 'disconnected',
+    qrCode: '',
+    connectedNumber: '',
+    pushname: '',
+    lastError: '',
+    serverlessUnsupported: false,
+  });
+  const [waTest, setWaTest] = useState({ mobile: '', message: 'ONIT WhatsApp test alert' });
+  const [waFeedback, setWaFeedback] = useState('');
+
+  const fetchWaStatus = useCallback(async () => {
+    try {
+      const data = await apiRequest('/whatsapp/status');
+      setWaState(data);
+    } catch {
+      // ignore when unauthenticated or offline
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentUser?.role !== 'admin') return;
+    if (activeTab !== 'whatsapp' && activeTab !== 'notifications') return;
+    fetchWaStatus();
+    const timer = setInterval(() => {
+      fetchWaStatus();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [activeTab, currentUser, fetchWaStatus]);
 
   if (!loading && (!currentUser || currentUser.role !== 'admin')) {
     return <Navigate to="/login?role=admin" replace />;
@@ -530,6 +564,130 @@ export default function AdminDashboard() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {activeTab === 'whatsapp' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="bg-white border border-zinc-200 rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm text-zinc-950">WhatsApp Web Session (wwebjs)</h2>
+              <span
+                className={`px-2.5 py-1 rounded-full font-semibold ${
+                  waState.status === 'ready'
+                    ? 'bg-teal-50 text-teal-700 border border-teal-200'
+                    : waState.status === 'qr_ready'
+                    ? 'bg-cyan-50 text-cyan-700 border border-cyan-200'
+                    : 'bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                {waState.status}
+              </span>
+            </div>
+
+            {waState.lastError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700">
+                {waState.lastError}
+              </div>
+            )}
+
+            {waState.status === 'qr_ready' && waState.qrCode && (
+              <div className="flex flex-col items-center gap-3 p-5 bg-zinc-50 border border-zinc-200 rounded-xl">
+                <div className="p-3 bg-white rounded-xl border border-zinc-200">
+                  <QRCodeSVG value={waState.qrCode} size={200} />
+                </div>
+                <p className="font-semibold text-zinc-900">
+                  Open WhatsApp → Linked Devices → Link a Device
+                </p>
+              </div>
+            )}
+
+            {waState.status === 'ready' && (
+              <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 space-y-1">
+                <p className="font-bold text-teal-900">Connected: {waState.pushname}</p>
+                <p className="text-teal-700">Number: +{waState.connectedNumber}</p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {waState.status !== 'ready' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const data = await apiRequest('/whatsapp/connect', { method: 'POST' });
+                    setWaState(data);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold hover:bg-cyan-600 transition-colors"
+                >
+                  {waState.status === 'initializing' ? 'Initializing...' : 'Connect & Generate QR'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={fetchWaStatus}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-zinc-700 hover:bg-zinc-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </button>
+
+              {['qr_ready', 'authenticated', 'ready', 'initializing'].includes(waState.status) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const data = await apiRequest('/whatsapp/logout', { method: 'POST' });
+                    setWaState(data);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-red-300 text-red-600 font-semibold hover:bg-red-50"
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setWaFeedback('');
+              try {
+                await apiRequest('/whatsapp/test-send', {
+                  method: 'POST',
+                  body: JSON.stringify(waTest),
+                });
+                setWaFeedback('Test WhatsApp message sent.');
+              } catch (err) {
+                setWaFeedback(err.message);
+              }
+            }}
+            className="bg-white border border-zinc-200 rounded-xl p-6 space-y-3 h-fit"
+          >
+            <h2 className="font-bold text-sm text-zinc-950">Send Test WhatsApp Message</h2>
+            <input
+              type="tel"
+              placeholder="10-digit Mobile Number"
+              value={waTest.mobile}
+              onChange={(e) => setWaTest({ ...waTest, mobile: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              required
+            />
+            <textarea
+              rows={3}
+              value={waTest.message}
+              onChange={(e) => setWaTest({ ...waTest, message: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              required
+            />
+            <button
+              type="submit"
+              disabled={waState.status !== 'ready'}
+              className="px-4 py-2 rounded-lg bg-cyan-600 text-white font-semibold disabled:opacity-50"
+            >
+              Send Message
+            </button>
+            {waFeedback && <p className="text-cyan-700 font-medium">{waFeedback}</p>}
+          </form>
         </div>
       )}
 

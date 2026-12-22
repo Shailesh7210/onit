@@ -11,6 +11,7 @@ import bookingsRoutes from './routes/bookings.js';
 import portalRoutes from './routes/portal.js';
 import chatbotRoutes from './routes/chatbot.js';
 import paymentsRoutes from './routes/payments.js';
+import whatsappRoutes from './routes/whatsapp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -58,6 +59,7 @@ app.use('/api/v1/bookings', bookingsRoutes);
 app.use('/api/v1', portalRoutes);
 app.use('/api/v1/chatbot', chatbotRoutes);
 app.use('/api/v1/payments', paymentsRoutes);
+app.use('/api/v1/whatsapp', whatsappRoutes);
 
 if (!process.env.VERCEL) {
   ensureInitialized().then(() => {
