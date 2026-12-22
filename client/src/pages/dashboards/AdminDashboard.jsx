@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -42,6 +43,8 @@ const TABS = [
 
 export default function AdminDashboard() {
   const {
+    loading,
+    currentUser,
     services,
     pinCodes,
     technicians,
@@ -51,6 +54,7 @@ export default function AdminDashboard() {
     vlogs,
     cms,
     leads,
+    users,
     adminAddService,
     adminDeleteService,
     adminAddPinCode,
@@ -63,7 +67,6 @@ export default function AdminDashboard() {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState('overview');
-
   const [newServiceName, setNewServiceName] = useState('');
   const [newPin, setNewPin] = useState({ pinCode: '', city: '', area: '' });
   const [newVlog, setNewVlog] = useState({
@@ -73,33 +76,63 @@ export default function AdminDashboard() {
     youtubeUrl: '',
     thumbnailLabel: 'ONIT Video',
   });
-
-  const [faqs, setFaqs] = useState([
-    { id: 1, q: 'How to check service availability?', a: 'Enter your 6-digit PIN code on the homepage.' },
-    { id: 2, q: 'What are support hours?', a: '08:00 AM to 08:00 PM daily.' },
-  ]);
   const [faqInput, setFaqInput] = useState({ q: '', a: '' });
 
-  const [alertSettings, setAlertSettings] = useState({
-    whatsapp: true,
-    email: true,
-    sms: false,
-  });
+  if (!loading && (!currentUser || currentUser.role !== 'admin')) {
+    return <Navigate to="/login?role=admin" replace />;
+  }
 
-  const [teamMembers, setTeamMembers] = useState([
-    { id: 'TM-1', name: 'Operations Lead', email: 'ops@onit.in', access: 'Bookings, Technicians, PINs' },
-    { id: 'TM-2', name: 'Content Manager', email: 'media@onit.in', access: 'Vlogs, Reviews, CMS' },
-  ]);
+  const faqs = cms.chatbotFaqs || [];
+  const alertSettings = cms.notificationSettings || { whatsapp: true, email: true, sms: false };
+  const teamMembers = cms.teamMembers || [];
 
   const totalRevenue = bookings.reduce((s, b) => s + (b.amount || 0), 0);
   const activeJobs = bookings.filter((b) =>
     ['Pending', 'Assigned', 'In Progress'].includes(b.status)
   ).length;
 
+  const renderUserTable = (roleFilter, emptyLabel) => {
+    const filtered = users.filter((u) => u.role === roleFilter);
+    return (
+      <div className="bg-white border border-zinc-200 rounded-xl overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-zinc-950 text-white">
+            <tr>
+              <th className="p-3">Name</th>
+              <th className="p-3">Mobile</th>
+              <th className="p-3">Email</th>
+              <th className="p-3">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-200">
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-zinc-500">
+                  {emptyLabel}
+                </td>
+              </tr>
+            ) : (
+              filtered.map((u) => (
+                <tr key={u._id}>
+                  <td className="p-3 font-semibold">{u.name}</td>
+                  <td className="p-3">{u.mobile || '—'}</td>
+                  <td className="p-3">{u.email || '—'}</td>
+                  <td className="p-3 text-teal-700 font-medium">
+                    {u.isActive !== false ? 'Active' : 'Disabled'}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <DashboardShell
       portalTitle="Super Admin"
-      userName="ONIT Central Admin"
+      userName={currentUser?.name || 'ONIT Central Admin'}
       tabs={TABS}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -305,8 +338,8 @@ export default function AdminDashboard() {
                 <tr key={t.id}>
                   <td className="p-3 font-mono">{t.id}</td>
                   <td className="p-3 font-semibold">{t.name}</td>
-                  <td className="p-3">{t.skills.join(', ')}</td>
-                  <td className="p-3">{t.pinCodes.join(', ')}</td>
+                  <td className="p-3">{t.skills?.join(', ') || '—'}</td>
+                  <td className="p-3">{t.pinCodes?.join(', ') || '—'}</td>
                   <td className="p-3">
                     <button
                       type="button"
@@ -332,33 +365,18 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {activeTab === 'customers' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs">
-          <p className="font-semibold">Registered Customers: 1,240</p>
-          <p className="text-zinc-500 mt-1">Ananya Gupta (9811045210) — Indirapuram, 201014</p>
-        </div>
-      )}
-
-      {activeTab === 'clients' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs">
-          <p className="font-semibold">B2B Clients: Apex Corporate Towers</p>
-          <p className="text-zinc-500 mt-1">Active Sites: Tower B Noida (201301), HQ Indirapuram (201014)</p>
-        </div>
-      )}
-
-      {activeTab === 'oems' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs">
-          <p className="font-semibold">Registered OEMs: Kent RO Systems Ltd.</p>
-          <p className="text-zinc-500 mt-1">Categories: RO Services, Kitchen Appliances</p>
-        </div>
-      )}
+      {activeTab === 'customers' && renderUserTable('customer', 'No registered customers.')}
+      {activeTab === 'clients' && renderUserTable('client', 'No registered B2B clients.')}
+      {activeTab === 'oems' && renderUserTable('oem', 'No registered OEMs.')}
 
       {activeTab === 'ratings' && (
         <div className="space-y-3 text-xs">
           {reviews.map((r) => (
             <div key={r.id} className="bg-white border border-zinc-200 rounded-xl p-4 flex flex-wrap justify-between items-center gap-3">
               <div>
-                <p className="font-semibold">{r.customerName} — {r.rating}★ ({r.category})</p>
+                <p className="font-semibold">
+                  {r.customerName} — {r.rating}★ ({r.category}) • <span className="text-cyan-700">{r.status}</span>
+                </p>
                 <p className="text-zinc-600">{r.feedback}</p>
               </div>
               <div className="flex gap-2">
@@ -445,10 +463,12 @@ export default function AdminDashboard() {
       {activeTab === 'chatbot' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!faqInput.q || !faqInput.a) return;
-              setFaqs([...faqs, { id: Date.now(), ...faqInput }]);
+              await adminUpdateCms({
+                chatbotFaqs: [...faqs, { id: `FAQ-${Date.now()}`, ...faqInput }],
+              });
               setFaqInput({ q: '', a: '' });
             }}
             className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3"
@@ -488,23 +508,28 @@ export default function AdminDashboard() {
 
       {activeTab === 'payments' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs space-y-2">
-          <p className="font-semibold text-sm">Payment Gateway: Razorpay (Configured via .env in Phase 3)</p>
-          <p className="text-zinc-600">Total Collected: ₹{totalRevenue}</p>
+          <p className="font-semibold text-sm">Payment Gateway: Razorpay</p>
+          <p className="text-zinc-600">Total Collected: ₹{bookings.filter((b) => b.paymentStatus === 'Paid').reduce((s, b) => s + (b.amount || 0), 0)}</p>
+          <p className="text-zinc-600">Total Billed: ₹{totalRevenue}</p>
         </div>
       )}
 
       {activeTab === 'reports' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs space-y-3">
           <h2 className="font-semibold text-sm">Website Enquiry Leads</h2>
-          {leads.map((l) => (
-            <div key={l.id} className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex justify-between">
-              <div>
-                <p className="font-semibold">{l.name} ({l.phone})</p>
-                <p className="text-zinc-600">{l.subject}</p>
+          {leads.length === 0 ? (
+            <p className="text-zinc-500">No enquiries yet.</p>
+          ) : (
+            leads.map((l) => (
+              <div key={l.id} className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex justify-between">
+                <div>
+                  <p className="font-semibold">{l.name} ({l.phone})</p>
+                  <p className="text-zinc-600">{l.subject}</p>
+                </div>
+                <span className="text-zinc-500">{l.createdAt}</span>
               </div>
-              <span className="text-zinc-500">{l.createdAt}</span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
 
@@ -517,7 +542,9 @@ export default function AdminDashboard() {
                 type="checkbox"
                 checked={enabled}
                 onChange={() =>
-                  setAlertSettings({ ...alertSettings, [channel]: !enabled })
+                  adminUpdateCms({
+                    notificationSettings: { ...alertSettings, [channel]: !enabled },
+                  })
                 }
               />
             </label>
@@ -567,7 +594,11 @@ export default function AdminDashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => setTeamMembers(teamMembers.filter((x) => x.id !== m.id))}
+                onClick={() =>
+                  adminUpdateCms({
+                    teamMembers: teamMembers.filter((x) => x.id !== m.id),
+                  })
+                }
                 className="text-red-600 font-semibold"
               >
                 Revoke

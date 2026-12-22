@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   BarChart3,
   Building2,
@@ -11,7 +12,6 @@ import {
 } from 'lucide-react';
 import DashboardShell from '../../components/DashboardShell';
 import { useApp } from '../../context/AppContext';
-import { DEMO_ACCOUNTS } from '../../data/mockData';
 
 const TABS = [
   { id: 'overview', label: 'Business Dashboard', icon: BarChart3 },
@@ -25,48 +25,71 @@ const TABS = [
 ];
 
 export default function ClientDashboard() {
-  const { currentUser, services, technicians, bookings, createBooking, complaints, addComplaint } =
-    useApp();
-  const client = currentUser?.role === 'client' ? currentUser : DEMO_ACCOUNTS.client;
+  const {
+    loading,
+    currentUser,
+    services,
+    technicians,
+    bookings,
+    createBooking,
+    payBookingWithRazorpay,
+    updateProfile,
+    complaints,
+    addComplaint,
+  } = useApp();
 
   const [activeTab, setActiveTab] = useState('overview');
-  const [sites, setSites] = useState(client.sites || DEMO_ACCOUNTS.client.sites);
   const [newSite, setNewSite] = useState({ name: '', pinCode: '', address: '' });
 
+  const sites = currentUser?.sites || [];
+
   const [bulkForm, setBulkForm] = useState({
-    siteId: sites[0]?.id || '',
+    siteId: '',
     serviceCategory: services[0]?.name || 'AC Services',
-    serviceRequired: services[0]?.subServices[0] || '',
+    serviceRequired: services[0]?.subServices?.[0] || '',
     quantity: 1,
     preferredDate: new Date().toISOString().slice(0, 10),
     notes: '',
+    customPin: '',
+    customAddress: '',
   });
   const [bulkMsg, setBulkMsg] = useState('');
   const [pinCheck, setPinCheck] = useState('201301');
   const [cmpText, setCmpText] = useState('');
 
-  const clientBookings = bookings.filter(
-    (b) => b.source === 'Client B2B' || b.customerName === client.name
-  );
+  if (!loading && (!currentUser || currentUser.role !== 'client')) {
+    return <Navigate to="/login?role=client" replace />;
+  }
 
   const handleBulkCreate = async (e) => {
     e.preventDefault();
-    const site = sites.find((s) => s.id === bulkForm.siteId) || sites[0];
+    const site = sites.find((s) => s.id === (bulkForm.siteId || sites[0]?.id));
+    const targetPin = site?.pinCode || bulkForm.customPin;
+    const targetAddress = site ? `${site.name} — ${site.address}` : bulkForm.customAddress;
+    if (!targetPin || !targetAddress) return;
+
+    const catName = bulkForm.serviceCategory || services[0]?.name || 'AC Services';
+    const subName =
+      bulkForm.serviceRequired ||
+      services.find((s) => s.name === catName)?.subServices?.[0] ||
+      'Standard Service';
+
     for (let i = 0; i < Number(bulkForm.quantity || 1); i++) {
       await createBooking({
-        customerName: client.name,
-        mobile: client.mobile,
-        pinCode: site.pinCode,
-        address: `${site.name} — ${site.address}`,
-        serviceCategory: bulkForm.serviceCategory,
-        serviceRequired: bulkForm.serviceRequired,
+        customerName: currentUser.name,
+        customerEmail: currentUser.email || '',
+        mobile: currentUser.mobile || '0000000000',
+        pinCode: targetPin,
+        address: targetAddress,
+        serviceCategory: catName,
+        serviceRequired: subName,
         problemDescription: bulkForm.notes || `B2B Unit #${i + 1}`,
         preferredDate: bulkForm.preferredDate,
         preferredTime: '10:00 AM - 12:00 PM',
         source: 'Client B2B',
       });
     }
-    setBulkMsg(`${bulkForm.quantity} ticket(s) created for ${site.name}.`);
+    setBulkMsg(`${bulkForm.quantity} ticket(s) created.`);
     setTimeout(() => setBulkMsg(''), 4000);
   };
 
@@ -75,7 +98,7 @@ export default function ClientDashboard() {
   return (
     <DashboardShell
       portalTitle="Client B2B Portal"
-      userName={client.name}
+      userName={currentUser?.name || ''}
       tabs={TABS}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -87,15 +110,15 @@ export default function ClientDashboard() {
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           {[
-            { label: 'Total Tickets', value: clientBookings.length },
+            { label: 'Total Tickets', value: bookings.length },
             { label: 'Active Sites', value: sites.length },
             {
               label: 'In Progress',
-              value: clientBookings.filter((b) => b.status === 'In Progress').length,
+              value: bookings.filter((b) => b.status === 'In Progress').length,
             },
             {
               label: 'Total Billed',
-              value: `₹${clientBookings.reduce((sum, b) => sum + (b.amount || 0), 0)}`,
+              value: `₹${bookings.reduce((sum, b) => sum + (b.amount || 0), 0)}`,
             },
           ].map((stat) => (
             <div key={stat.label} className="bg-white border border-zinc-200 rounded-xl p-4">
@@ -112,20 +135,48 @@ export default function ClientDashboard() {
           className="bg-white border border-zinc-200 rounded-xl p-5 max-w-2xl space-y-4 text-xs"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold block mb-1">Site / Customer Location</label>
-              <select
-                value={bulkForm.siteId}
-                onChange={(e) => setBulkForm({ ...bulkForm, siteId: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
-              >
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.pinCode})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {sites.length > 0 ? (
+              <div>
+                <label className="font-semibold block mb-1">Site / Customer Location</label>
+                <select
+                  value={bulkForm.siteId || sites[0]?.id}
+                  onChange={(e) => setBulkForm({ ...bulkForm, siteId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
+                >
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.pinCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="font-semibold block mb-1">Site PIN Code</label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={bulkForm.customPin}
+                    onChange={(e) => setBulkForm({ ...bulkForm, customPin: e.target.value })}
+                    placeholder="201014"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Site Address</label>
+                  <input
+                    type="text"
+                    value={bulkForm.customAddress}
+                    onChange={(e) => setBulkForm({ ...bulkForm, customAddress: e.target.value })}
+                    placeholder="Site address"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+                    required
+                  />
+                </div>
+              </>
+            )}
 
             <div>
               <label className="font-semibold block mb-1">Service Category</label>
@@ -136,7 +187,7 @@ export default function ClientDashboard() {
                   setBulkForm({
                     ...bulkForm,
                     serviceCategory: e.target.value,
-                    serviceRequired: cat?.subServices[0] || '',
+                    serviceRequired: cat?.subServices?.[0] || '',
                   });
                 }}
                 className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
@@ -219,19 +270,27 @@ export default function ClientDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {clientBookings.map((b) => (
-                <tr key={b.ticketId}>
-                  <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
-                  <td className="p-3">{b.address}</td>
-                  <td className="p-3">{b.serviceCategory} — {b.serviceRequired}</td>
-                  <td className="p-3">{b.assignedTechName}</td>
-                  <td className="p-3">
-                    <span className="px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200">
-                      {b.status}
-                    </span>
+              {bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center text-zinc-500">
+                    No tickets created yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                bookings.map((b) => (
+                  <tr key={b.ticketId}>
+                    <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
+                    <td className="p-3">{b.address}</td>
+                    <td className="p-3">{b.serviceCategory} — {b.serviceRequired}</td>
+                    <td className="p-3">{b.assignedTechName}</td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200">
+                        {b.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -240,21 +299,29 @@ export default function ClientDashboard() {
       {activeTab === 'sites' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-3">
-            {sites.map((s) => (
-              <div key={s.id} className="bg-white border border-zinc-200 rounded-xl p-4 text-xs">
-                <div className="flex justify-between font-semibold">
-                  <span>{s.name}</span>
-                  <span>PIN: {s.pinCode}</span>
-                </div>
-                <p className="text-zinc-600 mt-1">{s.address}</p>
+            {sites.length === 0 ? (
+              <div className="bg-white border border-zinc-200 rounded-xl p-4 text-xs text-zinc-500">
+                No sites added yet.
               </div>
-            ))}
+            ) : (
+              sites.map((s) => (
+                <div key={s.id} className="bg-white border border-zinc-200 rounded-xl p-4 text-xs">
+                  <div className="flex justify-between font-semibold">
+                    <span>{s.name}</span>
+                    <span>PIN: {s.pinCode}</span>
+                  </div>
+                  <p className="text-zinc-600 mt-1">{s.address}</p>
+                </div>
+              ))
+            )}
           </div>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!newSite.name || !newSite.pinCode) return;
-              setSites([...sites, { id: `SITE-${Date.now()}`, ...newSite }]);
+              await updateProfile({
+                sites: [...sites, { id: `SITE-${Date.now()}`, ...newSite }],
+              });
               setNewSite({ name: '', pinCode: '', address: '' });
             }}
             className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3 text-xs"
@@ -332,22 +399,35 @@ export default function ClientDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {clientBookings.map((b) => (
-                <tr key={b.ticketId}>
-                  <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
-                  <td className="p-3">{b.serviceCategory}</td>
-                  <td className="p-3 font-semibold">₹{b.amount}</td>
-                  <td className="p-3">{b.paymentStatus}</td>
-                  <td className="p-3">
-                    <button
-                      type="button"
-                      className="px-3 py-1 rounded bg-cyan-600 text-white font-semibold"
-                    >
-                      Pay via Razorpay
-                    </button>
+              {bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center text-zinc-500">
+                    No invoices yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                bookings.map((b) => (
+                  <tr key={b.ticketId}>
+                    <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
+                    <td className="p-3">{b.serviceCategory}</td>
+                    <td className="p-3 font-semibold">₹{b.amount}</td>
+                    <td className="p-3">{b.paymentStatus}</td>
+                    <td className="p-3">
+                      {b.paymentStatus !== 'Paid' ? (
+                        <button
+                          type="button"
+                          onClick={() => payBookingWithRazorpay(b.ticketId, b.amount)}
+                          className="px-3 py-1 rounded bg-cyan-600 text-white font-semibold hover:bg-cyan-700"
+                        >
+                          Pay via Razorpay
+                        </button>
+                      ) : (
+                        <span className="text-teal-700 font-semibold">Paid</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -356,12 +436,12 @@ export default function ClientDashboard() {
       {activeTab === 'complaints' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!cmpText.trim()) return;
-              addComplaint({
-                ticketId: clientBookings[0]?.ticketId || 'B2B',
-                raisedBy: client.name,
+              await addComplaint({
+                ticketId: bookings[0]?.ticketId || 'B2B',
+                raisedBy: currentUser.name,
                 role: 'Client B2B',
                 subject: cmpText,
               });
@@ -383,26 +463,32 @@ export default function ClientDashboard() {
             </button>
           </form>
           <div className="space-y-2">
-            {complaints.map((c) => (
-              <div key={c.id} className="bg-white border border-zinc-200 rounded-xl p-4">
-                <div className="flex justify-between font-semibold">
-                  <span>{c.id}</span>
-                  <span className="text-cyan-700">{c.status}</span>
-                </div>
-                <p className="text-zinc-600 mt-1">{c.subject}</p>
+            {complaints.length === 0 ? (
+              <div className="bg-white border border-zinc-200 rounded-xl p-4 text-zinc-500">
+                No complaints logged.
               </div>
-            ))}
+            ) : (
+              complaints.map((c) => (
+                <div key={c.id} className="bg-white border border-zinc-200 rounded-xl p-4">
+                  <div className="flex justify-between font-semibold">
+                    <span>{c.id}</span>
+                    <span className="text-cyan-700">{c.status}</span>
+                  </div>
+                  <p className="text-zinc-600 mt-1">{c.subject}</p>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
       {activeTab === 'profile' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-2 text-xs">
-          <p><span className="font-semibold">Company:</span> {client.name}</p>
-          <p><span className="font-semibold">Contact Person:</span> {client.contactPerson || 'Sandeep Mehta'}</p>
-          <p><span className="font-semibold">Email:</span> {client.email}</p>
-          <p><span className="font-semibold">Mobile:</span> {client.mobile}</p>
-          <p><span className="font-semibold">GSTIN:</span> {client.gstin || '09AABCA1234F1Z5'}</p>
+          <p><span className="font-semibold">Company:</span> {currentUser?.name}</p>
+          <p><span className="font-semibold">Contact Person:</span> {currentUser?.contactPerson || '—'}</p>
+          <p><span className="font-semibold">Email:</span> {currentUser?.email || '—'}</p>
+          <p><span className="font-semibold">Mobile:</span> {currentUser?.mobile || '—'}</p>
+          <p><span className="font-semibold">GSTIN:</span> {currentUser?.gstin || '—'}</p>
         </div>
       )}
     </DashboardShell>

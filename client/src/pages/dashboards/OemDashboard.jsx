@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   Factory,
   Boxes,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react';
 import DashboardShell from '../../components/DashboardShell';
 import { useApp } from '../../context/AppContext';
-import { DEMO_ACCOUNTS } from '../../data/mockData';
 
 const TABS = [
   { id: 'mis', label: 'MIS & TAT Monitoring', icon: BarChart2 },
@@ -28,35 +28,38 @@ const TABS = [
 ];
 
 export default function OemDashboard() {
-  const { currentUser, services, pinCodes, bookings, createBooking } = useApp();
-  const oem = currentUser?.role === 'oem' ? currentUser : DEMO_ACCOUNTS.oem;
+  const {
+    loading,
+    currentUser,
+    services,
+    pinCodes,
+    bookings,
+    createBooking,
+    updateBookingStatus,
+    updateProfile,
+  } = useApp();
 
   const [activeTab, setActiveTab] = useState('mis');
-  const [productCats, setProductCats] = useState(
-    oem.categories || ['RO Services', 'Kitchen Appliances']
-  );
   const [newCat, setNewCat] = useState('');
-
-  const [partsLog, setPartsLog] = useState([
-    { id: 'PRT-1', ticketId: 'ONIT-2026-1028', partName: 'RO Sediment + Carbon Kit', qty: 1, cost: 650 },
-  ]);
-  const [partForm, setPartForm] = useState({ ticketId: 'ONIT-2026-1028', partName: '', qty: 1, cost: '' });
+  const [partForm, setPartForm] = useState({ ticketId: '', partName: '', cost: '' });
 
   const [oemForm, setOemForm] = useState({
     customerName: '',
     mobile: '',
     pinCode: '201014',
     address: '',
-    serviceCategory: 'RO Services',
-    serviceRequired: 'RO Installation',
+    serviceCategory: services[0]?.name || 'RO Services',
+    serviceRequired: services[0]?.subServices?.[0] || 'RO Installation',
     warrantyType: 'Warranty',
     bulkCount: 1,
   });
   const [createdNote, setCreatedNote] = useState('');
 
-  const oemBookings = bookings.filter(
-    (b) => b.source === 'OEM' || productCats.includes(b.serviceCategory)
-  );
+  if (!loading && (!currentUser || currentUser.role !== 'oem')) {
+    return <Navigate to="/login?role=oem" replace />;
+  }
+
+  const productCats = currentUser?.categories || [];
 
   const handleOemTicket = async (e) => {
     e.preventDefault();
@@ -79,10 +82,16 @@ export default function OemDashboard() {
     setTimeout(() => setCreatedNote(''), 4000);
   };
 
+  const partsEntries = bookings.filter((b) => b.partsUsed);
+  const completedCount = bookings.filter((b) => b.status === 'Completed').length;
+  const warrantyCount = bookings.filter((b) => b.warrantyType === 'Warranty').length;
+  const totalAmount = bookings.reduce((s, b) => s + (b.amount || 0), 0);
+  const totalPartsCost = bookings.reduce((s, b) => s + (b.partsCost || 0), 0);
+
   return (
     <DashboardShell
       portalTitle="OEM / Manufacturer"
-      userName={oem.name}
+      userName={currentUser?.name || ''}
       tabs={TABS}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -95,15 +104,14 @@ export default function OemDashboard() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             {[
-              { label: 'Total OEM Tickets', value: oemBookings.length },
+              { label: 'Total OEM Tickets', value: bookings.length },
+              { label: 'Warranty Calls', value: warrantyCount },
+              { label: 'Completed Tickets', value: completedCount },
               {
-                label: 'Warranty Calls',
-                value: oemBookings.filter((b) => b.warrantyType === 'Warranty').length,
-              },
-              { label: 'Avg Resolution TAT', value: '18 hrs' },
-              {
-                label: 'SLA Compliance',
-                value: '96%',
+                label: 'Completion Rate',
+                value: bookings.length
+                  ? `${Math.round((completedCount / bookings.length) * 100)}%`
+                  : '0%',
               },
             ].map((k) => (
               <div key={k.label} className="bg-white border border-zinc-200 rounded-xl p-4">
@@ -118,19 +126,23 @@ export default function OemDashboard() {
               <Clock className="w-4 h-4 text-cyan-600" />
               TAT Monitoring Queue
             </h2>
-            <div className="space-y-2">
-              {oemBookings.map((b) => (
-                <div
-                  key={b.ticketId}
-                  className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-zinc-50 border border-zinc-200"
-                >
-                  <span className="font-mono font-semibold">{b.ticketId}</span>
-                  <span>{b.serviceCategory} ({b.warrantyType})</span>
-                  <span>Technician: {b.assignedTechName}</span>
-                  <span className="text-cyan-700 font-semibold">Target TAT: {b.tatHours || 24}h</span>
-                </div>
-              ))}
-            </div>
+            {bookings.length === 0 ? (
+              <p className="text-zinc-500">No OEM tickets created yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {bookings.map((b) => (
+                  <div
+                    key={b.ticketId}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-zinc-50 border border-zinc-200"
+                  >
+                    <span className="font-mono font-semibold">{b.ticketId}</span>
+                    <span>{b.serviceCategory} ({b.warrantyType})</span>
+                    <span>Technician: {b.assignedTechName}</span>
+                    <span className="text-cyan-700 font-semibold">Target TAT: {b.tatHours || 24}h</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -168,7 +180,14 @@ export default function OemDashboard() {
             />
             <select
               value={oemForm.serviceCategory}
-              onChange={(e) => setOemForm({ ...oemForm, serviceCategory: e.target.value })}
+              onChange={(e) => {
+                const cat = services.find((s) => s.name === e.target.value);
+                setOemForm({
+                  ...oemForm,
+                  serviceCategory: e.target.value,
+                  serviceRequired: cat?.subServices?.[0] || 'Standard Service',
+                });
+              }}
               className="px-3 py-2 rounded-lg border border-zinc-300 bg-white"
             >
               {services.map((s) => (
@@ -222,20 +241,28 @@ export default function OemDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
-              {oemBookings.map((b) => (
-                <tr key={b.ticketId}>
-                  <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
-                  <td className="p-3">{b.serviceCategory}</td>
-                  <td className="p-3 font-medium">{b.warrantyType}</td>
-                  <td className="p-3">{b.pinCode}</td>
-                  <td className="p-3">{b.assignedTechName}</td>
-                  <td className="p-3">
-                    <span className="px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200">
-                      {b.status}
-                    </span>
+              {bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-6 text-center text-zinc-500">
+                    No OEM tickets yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                bookings.map((b) => (
+                  <tr key={b.ticketId}>
+                    <td className="p-3 font-mono font-semibold">{b.ticketId}</td>
+                    <td className="p-3">{b.serviceCategory}</td>
+                    <td className="p-3 font-medium">{b.warrantyType}</td>
+                    <td className="p-3">{b.pinCode}</td>
+                    <td className="p-3">{b.assignedTechName}</td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200">
+                        {b.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -244,80 +271,94 @@ export default function OemDashboard() {
       {activeTab === 'parts' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              if (!partForm.partName) return;
-              setPartsLog([...partsLog, { id: `PRT-${Date.now()}`, ...partForm }]);
-              setPartForm({ ...partForm, partName: '', cost: '' });
+              if (!partForm.partName || bookings.length === 0) return;
+              const targetId = partForm.ticketId || bookings[0].ticketId;
+              await updateBookingStatus(targetId, {
+                partsUsed: partForm.partName,
+                partsCost: Number(partForm.cost || 0),
+              });
+              setPartForm({ ticketId: '', partName: '', cost: '' });
             }}
             className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3"
           >
             <h2 className="font-semibold text-sm">Log Spare Parts / Material</h2>
-            <input
-              type="text"
-              placeholder="Ticket ID"
-              value={partForm.ticketId}
-              onChange={(e) => setPartForm({ ...partForm, ticketId: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Part / Material Name"
-              value={partForm.partName}
-              onChange={(e) => setPartForm({ ...partForm, partName: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-              required
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                placeholder="Qty"
-                value={partForm.qty}
-                onChange={(e) => setPartForm({ ...partForm, qty: e.target.value })}
-                className="px-3 py-2 rounded-lg border border-zinc-300"
-              />
-              <input
-                type="number"
-                placeholder="Cost (₹)"
-                value={partForm.cost}
-                onChange={(e) => setPartForm({ ...partForm, cost: e.target.value })}
-                className="px-3 py-2 rounded-lg border border-zinc-300"
-              />
-            </div>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold">
-              Add Part Entry
-            </button>
+            {bookings.length === 0 ? (
+              <p className="text-zinc-500">Create a ticket first to attach parts.</p>
+            ) : (
+              <>
+                <select
+                  value={partForm.ticketId || bookings[0].ticketId}
+                  onChange={(e) => setPartForm({ ...partForm, ticketId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
+                >
+                  {bookings.map((b) => (
+                    <option key={b.ticketId} value={b.ticketId}>
+                      {b.ticketId} — {b.serviceCategory}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Part / Material Name"
+                  value={partForm.partName}
+                  onChange={(e) => setPartForm({ ...partForm, partName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+                  required
+                />
+                <input
+                  type="number"
+                  placeholder="Cost (₹)"
+                  value={partForm.cost}
+                  onChange={(e) => setPartForm({ ...partForm, cost: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+                />
+                <button type="submit" className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold">
+                  Save Part Entry
+                </button>
+              </>
+            )}
           </form>
 
           <div className="space-y-2">
-            {partsLog.map((p) => (
-              <div key={p.id} className="bg-white border border-zinc-200 rounded-xl p-4 flex justify-between">
-                <div>
-                  <p className="font-semibold">{p.partName}</p>
-                  <p className="text-zinc-500">Ticket: {p.ticketId} • Qty: {p.qty}</p>
-                </div>
-                <span className="font-bold">₹{p.cost || 0}</span>
+            {partsEntries.length === 0 ? (
+              <div className="bg-white border border-zinc-200 rounded-xl p-4 text-zinc-500">
+                No parts logged yet.
               </div>
-            ))}
+            ) : (
+              partsEntries.map((p) => (
+                <div key={p.ticketId} className="bg-white border border-zinc-200 rounded-xl p-4 flex justify-between">
+                  <div>
+                    <p className="font-semibold">{p.partsUsed}</p>
+                    <p className="text-zinc-500">Ticket: {p.ticketId}</p>
+                  </div>
+                  <span className="font-bold">₹{p.partsCost || 0}</span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
       {activeTab === 'products' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-4 text-xs">
-          <div className="flex flex-wrap gap-2">
-            {productCats.map((c) => (
-              <span key={c} className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white font-medium">
-                {c}
-              </span>
-            ))}
-          </div>
+          {productCats.length === 0 ? (
+            <p className="text-zinc-500">No product categories added yet.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {productCats.map((c) => (
+                <span key={c} className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white font-medium">
+                  {c}
+                </span>
+              ))}
+            </div>
+          )}
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!newCat.trim()) return;
-              setProductCats([...productCats, newCat.trim()]);
+              await updateProfile({ categories: [...productCats, newCat.trim()] });
               setNewCat('');
             }}
             className="flex gap-2"
@@ -352,19 +393,19 @@ export default function OemDashboard() {
 
       {activeTab === 'invoices' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs space-y-3">
-          <p className="font-semibold text-sm">Monthly OEM Settlement Summary</p>
+          <p className="font-semibold text-sm">OEM Settlement Summary</p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-3 bg-zinc-50 rounded-lg border border-zinc-200">
-              <span className="text-zinc-500">Warranty Calls Billed</span>
-              <p className="font-bold text-lg">₹24,500</p>
+              <span className="text-zinc-500">Service Charges</span>
+              <p className="font-bold text-lg">₹{totalAmount}</p>
             </div>
             <div className="p-3 bg-zinc-50 rounded-lg border border-zinc-200">
-              <span className="text-zinc-500">Spare Parts Reimbursement</span>
-              <p className="font-bold text-lg">₹6,850</p>
+              <span className="text-zinc-500">Parts Cost</span>
+              <p className="font-bold text-lg">₹{totalPartsCost}</p>
             </div>
             <div className="p-3 bg-zinc-50 rounded-lg border border-zinc-200">
-              <span className="text-zinc-500">Pending Payment</span>
-              <p className="font-bold text-lg text-cyan-700">₹8,200</p>
+              <span className="text-zinc-500">Total Tickets</span>
+              <p className="font-bold text-lg text-cyan-700">{bookings.length}</p>
             </div>
           </div>
         </div>
@@ -372,10 +413,10 @@ export default function OemDashboard() {
 
       {activeTab === 'profile' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-2 text-xs">
-          <p><span className="font-semibold">Manufacturer:</span> {oem.name}</p>
-          <p><span className="font-semibold">Contact:</span> {oem.contactPerson || 'Prashant Kulkarni'}</p>
-          <p><span className="font-semibold">Email:</span> {oem.email}</p>
-          <p><span className="font-semibold">Mobile:</span> {oem.mobile}</p>
+          <p><span className="font-semibold">Manufacturer:</span> {currentUser?.name}</p>
+          <p><span className="font-semibold">Contact:</span> {currentUser?.contactPerson || '—'}</p>
+          <p><span className="font-semibold">Email:</span> {currentUser?.email || '—'}</p>
+          <p><span className="font-semibold">Mobile:</span> {currentUser?.mobile || '—'}</p>
         </div>
       )}
     </DashboardShell>

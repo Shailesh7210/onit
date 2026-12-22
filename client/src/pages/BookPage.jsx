@@ -1,19 +1,21 @@
 import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import { ServiceBookingForm } from '../components/BookingFormModal';
-import { useApp } from '../context/AppContext';
+import { apiRequest } from '../services/api';
 
 export default function BookPage() {
-  const { bookings } = useApp();
   const [ticketQuery, setTicketQuery] = useState('');
   const [tracked, setTracked] = useState(null);
 
-  const handleTrack = (e) => {
+  const handleTrack = async (e) => {
     e.preventDefault();
-    const found = bookings.find(
-      (b) => b.ticketId.toUpperCase() === ticketQuery.trim().toUpperCase()
-    );
-    setTracked(found || 'not_found');
+    if (!ticketQuery.trim()) return;
+    try {
+      const data = await apiRequest(`/bookings/track/${encodeURIComponent(ticketQuery.trim())}`);
+      setTracked(data.booking);
+    } catch {
+      setTracked('not_found');
+    }
   };
 
   return (
