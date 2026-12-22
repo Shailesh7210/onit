@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   Bell,
   Briefcase,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react';
 import DashboardShell from '../../components/DashboardShell';
 import { useApp } from '../../context/AppContext';
-import { DEMO_ACCOUNTS } from '../../data/mockData';
 
 const TABS = [
   { id: 'jobs', label: 'New & Assigned Jobs', icon: Briefcase },
@@ -26,20 +26,31 @@ const TABS = [
 ];
 
 export default function ProviderDashboard() {
-  const { currentUser, services, bookings, reviews, updateBookingStatus } = useApp();
-  const provider = currentUser?.role === 'provider' ? currentUser : DEMO_ACCOUNTS.provider;
+  const {
+    loading,
+    currentUser,
+    providerProfile,
+    services,
+    bookings,
+    reviews,
+    updateBookingStatus,
+    updateProviderProfile,
+  } = useApp();
 
   const [activeTab, setActiveTab] = useState('jobs');
-  const [availability, setAvailability] = useState(provider.availability || 'Available');
-  const [skills, setSkills] = useState(provider.skills || ['AC Services', 'Electrician']);
-  const [pinList, setPinList] = useState(provider.pinCodes || ['201014', '201010']);
   const [newPin, setNewPin] = useState('');
-  const [kycFile, setKycFile] = useState('Aadhaar_Verified.pdf');
-
   const [completionPinInput, setCompletionPinInput] = useState({});
   const [beforeAfter, setBeforeAfter] = useState({});
 
-  const techId = provider.id || 'TECH-101';
+  if (!loading && (!currentUser || currentUser.role !== 'provider')) {
+    return <Navigate to="/login?role=provider" replace />;
+  }
+
+  const techId = providerProfile?.id || '';
+  const availability = providerProfile?.availability || 'Available';
+  const skills = providerProfile?.skills || [];
+  const pinList = providerProfile?.pinCodes || [];
+  const kycFile = providerProfile?.kycDocumentName || 'Upload KYC Document (Aadhaar / PAN)';
 
   const relevantNewJobs = bookings.filter(
     (b) =>
@@ -48,20 +59,21 @@ export default function ProviderDashboard() {
       pinList.includes(b.pinCode)
   );
 
-  const myJobs = bookings.filter(
-    (b) => b.assignedTechId === techId || b.assignedTechName === provider.name
-  );
+  const myJobs = bookings.filter((b) => techId && b.assignedTechId === techId);
+  const completedJobs = myJobs.filter((b) => b.status === 'Completed');
+  const computedEarnings = completedJobs.reduce((sum, b) => sum + (b.amount || 0), 0);
 
-  const toggleSkill = (catName) => {
-    setSkills((prev) =>
-      prev.includes(catName) ? prev.filter((s) => s !== catName) : [...prev, catName]
-    );
+  const toggleSkill = async (catName) => {
+    const nextSkills = skills.includes(catName)
+      ? skills.filter((s) => s !== catName)
+      : [...skills, catName];
+    await updateProviderProfile({ skills: nextSkills });
   };
 
   return (
     <DashboardShell
       portalTitle="Service Provider"
-      userName={provider.name}
+      userName={currentUser?.name || ''}
       tabs={TABS}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -72,7 +84,11 @@ export default function ProviderDashboard() {
         </h1>
         <button
           type="button"
-          onClick={() => setAvailability(availability === 'Available' ? 'Offline' : 'Available')}
+          onClick={() =>
+            updateProviderProfile({
+              availability: availability === 'Available' ? 'Offline' : 'Available',
+            })
+          }
           className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
             availability === 'Available'
               ? 'bg-teal-50 text-teal-700 border-teal-300'
@@ -85,7 +101,6 @@ export default function ProviderDashboard() {
 
       {activeTab === 'jobs' && (
         <div className="space-y-6">
-          {/* New Eligible Job Notifications */}
           <div className="space-y-3">
             <h2 className="text-sm font-bold text-zinc-950 flex items-center gap-2">
               <Bell className="w-4 h-4 text-cyan-600" />
@@ -116,18 +131,12 @@ export default function ProviderDashboard() {
                         updateBookingStatus(job.ticketId, {
                           status: 'Assigned',
                           assignedTechId: techId,
-                          assignedTechName: provider.name,
+                          assignedTechName: currentUser.name,
                         })
                       }
                       className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-semibold"
                     >
                       Accept Job
-                    </button>
-                    <button
-                      type="button"
-                      className="px-3 py-1.5 rounded-lg border border-zinc-300 text-zinc-700"
-                    >
-                      Reject
                     </button>
                   </div>
                 </div>
@@ -135,85 +144,95 @@ export default function ProviderDashboard() {
             )}
           </div>
 
-          {/* Assigned Jobs */}
           <div className="space-y-3">
             <h2 className="text-sm font-bold text-zinc-950">Assigned Jobs</h2>
-            {myJobs.map((job) => (
-              <div
-                key={job.ticketId}
-                className="bg-white border border-zinc-200 rounded-xl p-4 space-y-3 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono font-bold text-zinc-950">{job.ticketId}</span>
-                    <span className="ml-2 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 font-medium">
-                      {job.status}
+            {myJobs.length === 0 ? (
+              <div className="bg-white border border-zinc-200 rounded-xl p-4 text-xs text-zinc-500">
+                No assigned jobs yet.
+              </div>
+            ) : (
+              myJobs.map((job) => (
+                <div
+                  key={job.ticketId}
+                  className="bg-white border border-zinc-200 rounded-xl p-4 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono font-bold text-zinc-950">{job.ticketId}</span>
+                      <span className="ml-2 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 font-medium">
+                        {job.status}
+                      </span>
+                    </div>
+                    <span className="font-semibold text-zinc-700">
+                      {job.preferredDate} • {job.preferredTime}
                     </span>
                   </div>
-                  <span className="font-semibold text-zinc-700">
-                    {job.preferredDate} • {job.preferredTime}
-                  </span>
-                </div>
 
-                <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 space-y-1">
-                  <p><span className="font-semibold">Customer:</span> {job.customerName} ({job.mobile})</p>
-                  <p><span className="font-semibold">Address:</span> {job.address} (PIN: {job.pinCode})</p>
-                  <p><span className="font-semibold">Service:</span> {job.serviceCategory} — {job.serviceRequired}</p>
-                </div>
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 space-y-1">
+                    <p><span className="font-semibold">Customer:</span> {job.customerName} ({job.mobile})</p>
+                    <p><span className="font-semibold">Address:</span> {job.address} (PIN: {job.pinCode})</p>
+                    <p><span className="font-semibold">Service:</span> {job.serviceCategory} — {job.serviceRequired}</p>
+                  </div>
 
-                {job.status !== 'Completed' && job.status !== 'Cancelled' && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {job.status === 'Assigned' && (
-                      <button
-                        type="button"
-                        onClick={() => updateBookingStatus(job.ticketId, { status: 'In Progress' })}
-                        className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white font-semibold"
-                      >
-                        Start Job
-                      </button>
-                    )}
+                  {job.status !== 'Completed' && job.status !== 'Cancelled' && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {job.status === 'Assigned' && (
+                        <button
+                          type="button"
+                          onClick={() => updateBookingStatus(job.ticketId, { status: 'In Progress' })}
+                          className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white font-semibold"
+                        >
+                          Start Job
+                        </button>
+                      )}
 
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 cursor-pointer">
-                      <Upload className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>{beforeAfter[job.ticketId] || 'Upload Before/After Photo'}</span>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-cyan-600" />
+                        <span>{beforeAfter[job.ticketId] || 'Upload Before/After Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            setBeforeAfter({
+                              ...beforeAfter,
+                              [job.ticketId]: e.target.files?.[0]?.name || 'Uploaded',
+                            })
+                          }
+                        />
+                      </label>
+
                       <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
+                        type="text"
+                        maxLength={4}
+                        placeholder={`Completion PIN (${job.completionCode})`}
+                        value={completionPinInput[job.ticketId] || ''}
                         onChange={(e) =>
-                          setBeforeAfter({
-                            ...beforeAfter,
-                            [job.ticketId]: e.target.files?.[0]?.name || 'Uploaded',
+                          setCompletionPinInput({
+                            ...completionPinInput,
+                            [job.ticketId]: e.target.value,
                           })
                         }
+                        className="px-2.5 py-1.5 rounded-lg border border-zinc-300 w-40"
                       />
-                    </label>
 
-                    <input
-                      type="text"
-                      maxLength={4}
-                      placeholder={`Completion PIN (${job.completionCode})`}
-                      value={completionPinInput[job.ticketId] || ''}
-                      onChange={(e) =>
-                        setCompletionPinInput({
-                          ...completionPinInput,
-                          [job.ticketId]: e.target.value,
-                        })
-                      }
-                      className="px-2.5 py-1.5 rounded-lg border border-zinc-300 w-40"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => updateBookingStatus(job.ticketId, { status: 'Completed' })}
-                      className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold"
-                    >
-                      Mark Completed
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBookingStatus(job.ticketId, {
+                            status: 'Completed',
+                            beforeAfterImage: beforeAfter[job.ticketId] || '',
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold"
+                      >
+                        Mark Completed
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -256,10 +275,12 @@ export default function ProviderDashboard() {
               ))}
             </div>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!/^\d{6}$/.test(newPin)) return;
-                if (!pinList.includes(newPin)) setPinList([...pinList, newPin]);
+                if (!pinList.includes(newPin)) {
+                  await updateProviderProfile({ pinCodes: [...pinList, newPin] });
+                }
                 setNewPin('');
               }}
               className="flex gap-2"
@@ -282,14 +303,19 @@ export default function ProviderDashboard() {
 
       {activeTab === 'kyc' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-3 text-xs">
-          <p className="font-semibold">KYC Status: <span className="text-teal-700">{provider.kycStatus}</span></p>
+          <p className="font-semibold">
+            KYC Status: <span className="text-teal-700">{providerProfile?.kycStatus || 'Pending'}</span>
+          </p>
           <label className="flex items-center gap-2 px-3 py-3 rounded-lg border border-dashed border-zinc-300 cursor-pointer">
             <Upload className="w-4 h-4 text-cyan-600" />
             <span>{kycFile}</span>
             <input
               type="file"
               className="hidden"
-              onChange={(e) => setKycFile(e.target.files?.[0]?.name || kycFile)}
+              onChange={(e) => {
+                const fname = e.target.files?.[0]?.name;
+                if (fname) updateProviderProfile({ kycDocumentName: fname });
+              }}
             />
           </label>
         </div>
@@ -298,16 +324,20 @@ export default function ProviderDashboard() {
       {activeTab === 'earnings' && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-zinc-200 rounded-xl p-4">
-            <p className="text-xs text-zinc-500">Total Earnings</p>
-            <p className="text-2xl font-bold text-zinc-950 mt-1">₹48,500</p>
-          </div>
-          <div className="bg-white border border-zinc-200 rounded-xl p-4">
-            <p className="text-xs text-zinc-500">This Month</p>
-            <p className="text-2xl font-bold text-cyan-700 mt-1">₹12,400</p>
+            <p className="text-xs text-zinc-500">Earnings (Assigned Completed)</p>
+            <p className="text-2xl font-bold text-zinc-950 mt-1">
+              ₹{computedEarnings || providerProfile?.earnings || 0}
+            </p>
           </div>
           <div className="bg-white border border-zinc-200 rounded-xl p-4">
             <p className="text-xs text-zinc-500">Completed Jobs</p>
-            <p className="text-2xl font-bold text-zinc-950 mt-1">312</p>
+            <p className="text-2xl font-bold text-cyan-700 mt-1">
+              {completedJobs.length || providerProfile?.completedJobs || 0}
+            </p>
+          </div>
+          <div className="bg-white border border-zinc-200 rounded-xl p-4">
+            <p className="text-xs text-zinc-500">Rating</p>
+            <p className="text-2xl font-bold text-zinc-950 mt-1">{providerProfile?.rating || 5.0}</p>
           </div>
         </div>
       )}
@@ -328,10 +358,10 @@ export default function ProviderDashboard() {
 
       {activeTab === 'profile' && (
         <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-2 text-xs">
-          <p><span className="font-semibold">Partner ID:</span> {techId}</p>
-          <p><span className="font-semibold">Name:</span> {provider.name}</p>
-          <p><span className="font-semibold">Email:</span> {provider.email}</p>
-          <p><span className="font-semibold">Mobile:</span> {provider.mobile}</p>
+          <p><span className="font-semibold">Partner ID:</span> {techId || '—'}</p>
+          <p><span className="font-semibold">Name:</span> {currentUser?.name}</p>
+          <p><span className="font-semibold">Email:</span> {currentUser?.email || '—'}</p>
+          <p><span className="font-semibold">Mobile:</span> {currentUser?.mobile || '—'}</p>
         </div>
       )}
 

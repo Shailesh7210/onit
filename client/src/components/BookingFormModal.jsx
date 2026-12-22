@@ -4,20 +4,20 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
-  const { services, createBooking } = useApp();
+  const { services, currentUser, createBooking } = useApp();
 
   const defaultCat =
     services.find((s) => s.name === initialCategoryName) || services[0];
 
   const [form, setForm] = useState({
-    customerName: '',
-    mobile: '',
-    pinCode: '201014',
-    address: '',
+    customerName: currentUser?.name || '',
+    mobile: currentUser?.mobile || '',
+    pinCode: currentUser?.addresses?.[0]?.pinCode || '201014',
+    address: currentUser?.addresses?.[0]?.address || '',
     serviceCategory: defaultCat?.name || '',
-    serviceRequired: defaultCat?.subServices[0] || '',
+    serviceRequired: defaultCat?.subServices?.[0] || '',
     applianceDetails: '',
-    brandName: defaultCat?.brands[0] || '',
+    brandName: defaultCat?.brands?.[0] || '',
     problemDescription: '',
     preferredDate: new Date().toISOString().slice(0, 10),
     preferredTime: '10:00 AM',
@@ -31,19 +31,19 @@ export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
     services.find((s) => s.name === form.serviceCategory) || services[0];
 
   useEffect(() => {
-    if (initialCategoryName) {
-      const cat = services.find((s) => s.name === initialCategoryName);
-      if (cat) {
-        setForm((prev) => ({
-          ...prev,
-          serviceCategory: cat.name,
-          serviceRequired: cat.subServices[0] || '',
-          brandName: cat.brands[0] || '',
-          applianceDetails: '',
-        }));
-      }
+    const target =
+      (initialCategoryName && services.find((s) => s.name === initialCategoryName)) ||
+      (!form.serviceCategory && services[0]);
+    if (target) {
+      setForm((prev) => ({
+        ...prev,
+        serviceCategory: target.name,
+        serviceRequired: target.subServices?.[0] || '',
+        brandName: target.brands?.[0] || '',
+        applianceDetails: '',
+      }));
     }
-  }, [initialCategoryName, services]);
+  }, [initialCategoryName, services, form.serviceCategory]);
 
   const handleCategoryChange = (catName) => {
     const cat = services.find((s) => s.name === catName);
@@ -67,7 +67,10 @@ export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
       return;
     }
     setError('');
-    const created = await createBooking(form);
+    const created = await createBooking({
+      ...form,
+      customerEmail: currentUser?.email || '',
+    });
     setTicket(created);
   };
 
