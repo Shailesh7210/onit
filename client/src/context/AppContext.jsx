@@ -193,8 +193,7 @@ export function AppProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ ticketId, amount }),
     });
-    // When live Razorpay script + keyId are present, open Checkout; otherwise verify test order directly
-    if (orderRes.mode === 'live' && typeof window !== 'undefined' && window.Razorpay) {
+    if (orderRes.keyId && typeof window !== 'undefined' && window.Razorpay) {
       return new Promise((resolve, reject) => {
         const rzp = new window.Razorpay({
           key: orderRes.keyId,
@@ -203,6 +202,15 @@ export function AppProvider({ children }) {
           name: 'ONIT Services',
           description: `Service Ticket ${ticketId}`,
           order_id: orderRes.order.id,
+          prefill: {
+            name: currentUser?.name || '',
+            email: currentUser?.email || '',
+            contact: currentUser?.mobile || '',
+          },
+          theme: { color: '#0891B2' },
+          modal: {
+            ondismiss: () => resolve(null),
+          },
           handler: async (resp) => {
             try {
               const verified = await apiRequest('/payments/verify', {
