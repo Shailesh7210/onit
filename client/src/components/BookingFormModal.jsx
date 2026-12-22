@@ -114,13 +114,28 @@ export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
         </div>
         <div className="flex flex-wrap gap-3 justify-center pt-2">
           <Link
-            to="/login?role=customer"
+            to={
+              currentUser?.role === 'customer'
+                ? `/dashboard/customer?tab=track&ticket=${ticket.ticketId}`
+                : `/book?ticket=${ticket.ticketId}`
+            }
             onClick={onClose}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-zinc-950 text-white text-sm font-medium hover:bg-zinc-800"
           >
-            Track in Customer Dashboard
+            {currentUser?.role === 'customer'
+              ? 'Track in Customer Dashboard'
+              : 'Track Ticket Status'}
             <ArrowRight className="w-4 h-4" />
           </Link>
+          {!currentUser && (
+            <Link
+              to="/login?role=customer"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-lg border border-zinc-300 text-sm font-medium text-zinc-800 hover:bg-zinc-50"
+            >
+              Customer Login
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setTicket(null)}

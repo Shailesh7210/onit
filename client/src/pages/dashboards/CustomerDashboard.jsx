@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import {
   User,
   ClipboardList,
@@ -47,7 +47,8 @@ export default function CustomerDashboard() {
     addComplaint,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState('bookings');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'bookings');
   const [profile, setProfile] = useState({ name: '', mobile: '', email: '' });
   const [profileSaved, setProfileSaved] = useState(false);
   const [newAddr, setNewAddr] = useState({ label: '', pinCode: '', address: '' });
@@ -60,7 +61,18 @@ export default function CustomerDashboard() {
   });
 
   const [cmpForm, setCmpForm] = useState({ ticketId: '', subject: '' });
-  const [trackId, setTrackId] = useState('');
+  const [trackId, setTrackId] = useState(searchParams.get('ticket') || '');
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const ticketParam = searchParams.get('ticket');
+    if (tabParam && TABS.some((t) => t.id === tabParam)) {
+      setActiveTab(tabParam);
+    }
+    if (ticketParam) {
+      setTrackId(ticketParam);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (currentUser) {
@@ -142,6 +154,18 @@ export default function CustomerDashboard() {
                   </div>
                 </td>
                 <td className="p-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackId(b.ticketId);
+                      setActiveTab('track');
+                      setSearchParams({ tab: 'track', ticket: b.ticketId });
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-cyan-600 text-cyan-700 hover:bg-cyan-50 font-medium"
+                  >
+                    <Navigation className="w-3 h-3" />
+                    Track
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleRebook(b)}
