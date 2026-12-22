@@ -5,6 +5,21 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
+router.get('/config', (req, res) => {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+  const hasSecret = Boolean(process.env.RAZORPAY_KEY_SECRET?.trim());
+  const configured = Boolean(keyId && hasSecret);
+  res.json({
+    configured,
+    mode: configured
+      ? keyId.startsWith('rzp_test_')
+        ? 'razorpay-test'
+        : 'razorpay-live'
+      : 'test-env-pending',
+    keyId: configured ? keyId : '',
+  });
+});
+
 router.post('/create-order', requireAuth, async (req, res) => {
   try {
     const { ticketId, amount } = req.body;
@@ -12,8 +27,8 @@ router.post('/create-order', requireAuth, async (req, res) => {
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
     const payableInr = Number(amount || booking.amount || 299);
-    const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
 
     if (keyId && keySecret) {
       const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
@@ -34,7 +49,11 @@ router.post('/create-order', requireAuth, async (req, res) => {
         return res.status(400).json({ error: order.error?.description || 'Razorpay order failed' });
       }
       await store.updateBooking(booking.ticketId, { razorpayOrderId: order.id });
-      return res.json({ mode: 'live', keyId, order });
+      return res.json({
+        mode: keyId.startsWith('rzp_test_') ? 'razorpay-test' : 'razorpay-live',
+        keyId,
+        order,
+      });
     }
 
     const testOrder = {
@@ -53,7 +72,7 @@ router.post('/create-order', requireAuth, async (req, res) => {
 router.post('/verify', requireAuth, async (req, res) => {
   try {
     const { ticketId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
 
     if (keySecret && razorpay_order_id && razorpay_payment_id && razorpay_signature) {
       const expected = crypto
