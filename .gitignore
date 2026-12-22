@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+server/.env
+client/.env
+server/data/local-db.json
+.vercel/
