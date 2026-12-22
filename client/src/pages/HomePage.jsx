@@ -15,12 +15,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { COMPANY_INFO } from '../data/mockData';
 import ServiceIcon from '../components/ServiceIcon';
 
 export default function HomePage() {
   const {
     services,
+    pinCodes,
     technicians,
     reviews,
     vlogs,
@@ -128,14 +128,14 @@ export default function HomePage() {
 
             {/* QUICK SERVICE TRIGGERS */}
             <div className="flex flex-wrap items-center gap-2">
-              {['AC Services', 'RO Services', 'Electrician', 'Plumber', 'CCTV'].map((name) => (
+              {services.slice(0, 5).map((cat) => (
                 <button
-                  key={name}
+                  key={cat.id}
                   type="button"
-                  onClick={() => setBookingModalCategory(name)}
+                  onClick={() => setBookingModalCategory(cat.name)}
                   className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-cyan-500 text-xs font-medium text-zinc-200 hover:text-cyan-300 transition-colors"
                 >
-                  {name}
+                  {cat.name}
                 </button>
               ))}
             </div>
@@ -208,21 +208,21 @@ export default function HomePage() {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {['201014', '201010', '201012', '201301', '110092'].map((code) => (
+              {pinCodes.filter((p) => p.active).map((p) => (
                 <button
-                  key={code}
+                  key={p.pinCode}
                   type="button"
                   onClick={() => {
-                    setPinInput(code);
-                    setSearchedPin(code);
+                    setPinInput(p.pinCode);
+                    setSearchedPin(p.pinCode);
                   }}
                   className={`px-2.5 py-1 rounded text-xs font-medium border ${
-                    searchedPin === code
+                    searchedPin === p.pinCode
                       ? 'bg-zinc-950 text-white border-zinc-950'
                       : 'bg-white text-zinc-700 border-zinc-300 hover:border-cyan-600'
                   }`}
                 >
-                  {code}
+                  {p.pinCode}
                 </button>
               ))}
             </div>
@@ -487,15 +487,15 @@ export default function HomePage() {
             <div className="space-y-3 text-sm text-zinc-700">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-cyan-600 shrink-0 mt-1" />
-                <span>{COMPANY_INFO.address}</span>
+                <span>{cms.officeAddress}</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-cyan-600 shrink-0" />
-                <span>{COMPANY_INFO.phones.join(', ')}</span>
+                <span>{cms.officePhones}</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-cyan-600 shrink-0" />
-                <span>{COMPANY_INFO.email}</span>
+                <span>{cms.officeEmail}</span>
               </div>
             </div>
           </div>

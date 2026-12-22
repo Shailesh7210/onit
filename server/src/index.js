@@ -12,6 +12,7 @@ import portalRoutes from './routes/portal.js';
 import chatbotRoutes from './routes/chatbot.js';
 import paymentsRoutes from './routes/payments.js';
 import whatsappRoutes from './routes/whatsapp.js';
+import uploadRoutes from './routes/upload.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -26,7 +27,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 let initPromise = null;
 async function ensureInitialized() {
@@ -60,6 +61,7 @@ app.use('/api/v1', portalRoutes);
 app.use('/api/v1/chatbot', chatbotRoutes);
 app.use('/api/v1/payments', paymentsRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);
+app.use('/api/v1/upload', uploadRoutes);
 
 if (!process.env.VERCEL) {
   ensureInitialized().then(() => {

@@ -17,7 +17,10 @@ const bookingSchema = new mongoose.Schema(
     preferredDate: { type: String, required: true },
     preferredTime: { type: String, required: true },
     imageName: { type: String, default: '' },
+    imageUrl: { type: String, default: '' },
     beforeAfterImage: { type: String, default: '' },
+    beforeAfterImageUrl: { type: String, default: '' },
+    rejectedTechIds: [{ type: String }],
     status: {
       type: String,
       enum: ['Pending', 'Assigned', 'In Progress', 'Completed', 'Cancelled'],

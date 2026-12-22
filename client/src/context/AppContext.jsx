@@ -8,6 +8,9 @@ const EMPTY_CMS = {
   qrTitle: 'Scan the QR to Book the Service',
   qrSubtitle: 'Scan the QR code, select the service and book your ticket.',
   aboutSummary: '',
+  officeAddress: 'GC52, Aditya Gold Crest, Indirapuram, Ghaziabad - 201014 (UP)',
+  officePhones: '9148236080, 7204027477',
+  officeEmail: 'services.onit@gmail.com',
   termsText: '',
   privacyText: '',
   chatbotFaqs: [],
@@ -188,6 +191,37 @@ export function AppProvider({ children }) {
     return data.booking;
   };
 
+  const rejectBooking = async (ticketId, techId) => {
+    await apiRequest(`/bookings/${ticketId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ techId }),
+    });
+    setBookings((prev) => prev.filter((b) => b.ticketId !== ticketId));
+  };
+
+  const uploadFileToCloud = (file, folder = 'onit_services') => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const data = await apiRequest('/upload', {
+            method: 'POST',
+            body: JSON.stringify({
+              dataUrl: reader.result,
+              fileName: file.name,
+              folder,
+            }),
+          });
+          resolve(data);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  };
+
   const payBookingWithRazorpay = async (ticketId, amount) => {
     const orderRes = await apiRequest('/payments/create-order', {
       method: 'POST',
@@ -286,6 +320,22 @@ export function AppProvider({ children }) {
     setServices((prev) => [...prev, data.service]);
   };
 
+  const adminUpdateService = async (id, updates) => {
+    const data = await apiRequest(`/admin/services/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    setServices((prev) => prev.map((s) => (s.id === id ? data.service : s)));
+  };
+
+  const adminUpdateComplaintStatus = async (id, status) => {
+    const data = await apiRequest(`/complaints/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    setComplaints((prev) => prev.map((c) => (c.id === id ? data.complaint : c)));
+  };
+
   const adminDeleteService = async (id) => {
     await apiRequest(`/admin/services/${id}`, { method: 'DELETE' });
     setServices((prev) => prev.filter((s) => s.id !== id));
@@ -375,11 +425,15 @@ export function AppProvider({ children }) {
         addLead,
         createBooking,
         updateBookingStatus,
+        rejectBooking,
+        uploadFileToCloud,
         payBookingWithRazorpay,
         addReview,
         updateReviewStatus,
         addComplaint,
         adminAddService,
+        adminUpdateService,
+        adminUpdateComplaintStatus,
         adminDeleteService,
         adminAddPinCode,
         adminTogglePinCode,

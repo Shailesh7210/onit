@@ -56,6 +56,14 @@ export default function ClientDashboard() {
   const [bulkMsg, setBulkMsg] = useState('');
   const [pinCheck, setPinCheck] = useState('201301');
   const [cmpText, setCmpText] = useState('');
+  const [companyForm, setCompanyForm] = useState({
+    name: currentUser?.name || '',
+    contactPerson: currentUser?.contactPerson || '',
+    mobile: currentUser?.mobile || '',
+    email: currentUser?.email || '',
+    gstin: currentUser?.gstin || '',
+  });
+  const [profileSaved, setProfileSaved] = useState(false);
 
   if (!loading && (!currentUser || currentUser.role !== 'client')) {
     return <Navigate to="/login?role=client" replace />;
@@ -483,13 +491,69 @@ export default function ClientDashboard() {
       )}
 
       {activeTab === 'profile' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-2 text-xs">
-          <p><span className="font-semibold">Company:</span> {currentUser?.name}</p>
-          <p><span className="font-semibold">Contact Person:</span> {currentUser?.contactPerson || '—'}</p>
-          <p><span className="font-semibold">Email:</span> {currentUser?.email || '—'}</p>
-          <p><span className="font-semibold">Mobile:</span> {currentUser?.mobile || '—'}</p>
-          <p><span className="font-semibold">GSTIN:</span> {currentUser?.gstin || '—'}</p>
-        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await updateProfile(companyForm);
+            setProfileSaved(true);
+            setTimeout(() => setProfileSaved(false), 3000);
+          }}
+          className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-3 text-xs"
+        >
+          <div>
+            <label className="font-semibold block mb-1">Company Name</label>
+            <input
+              type="text"
+              value={companyForm.name || currentUser?.name || ''}
+              onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Contact Person</label>
+            <input
+              type="text"
+              value={companyForm.contactPerson}
+              onChange={(e) => setCompanyForm({ ...companyForm, contactPerson: e.target.value })}
+              placeholder={currentUser?.contactPerson || 'Contact name'}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Mobile</label>
+            <input
+              type="text"
+              value={companyForm.mobile || currentUser?.mobile || ''}
+              onChange={(e) => setCompanyForm({ ...companyForm, mobile: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Email</label>
+            <input
+              type="email"
+              value={companyForm.email || currentUser?.email || ''}
+              onChange={(e) => setCompanyForm({ ...companyForm, email: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">GSTIN</label>
+            <input
+              type="text"
+              value={companyForm.gstin}
+              onChange={(e) => setCompanyForm({ ...companyForm, gstin: e.target.value })}
+              placeholder={currentUser?.gstin || 'GSTIN'}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <button type="submit" className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold">
+              Save Profile
+            </button>
+            {profileSaved && <span className="text-teal-700 font-medium">Saved</span>}
+          </div>
+        </form>
       )}
     </DashboardShell>
   );

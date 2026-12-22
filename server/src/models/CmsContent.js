@@ -9,6 +9,9 @@ const cmsContentSchema = new mongoose.Schema(
     aboutSummary: { type: String, required: true },
     termsText: { type: String, required: true },
     privacyText: { type: String, required: true },
+    officeAddress: { type: String, default: 'GC52, Aditya Gold Crest, Indirapuram, Ghaziabad - 201014 (UP)' },
+    officePhones: { type: String, default: '9148236080, 7204027477' },
+    officeEmail: { type: String, default: 'services.onit@gmail.com' },
     chatbotFaqs: [
       {
         id: String,

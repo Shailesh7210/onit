@@ -54,6 +54,13 @@ export default function OemDashboard() {
     bulkCount: 1,
   });
   const [createdNote, setCreatedNote] = useState('');
+  const [oemProfile, setOemProfile] = useState({
+    name: currentUser?.name || '',
+    contactPerson: currentUser?.contactPerson || '',
+    mobile: currentUser?.mobile || '',
+    email: currentUser?.email || '',
+  });
+  const [profileSaved, setProfileSaved] = useState(false);
 
   if (!loading && (!currentUser || currentUser.role !== 'oem')) {
     return <Navigate to="/login?role=oem" replace />;
@@ -412,12 +419,59 @@ export default function OemDashboard() {
       )}
 
       {activeTab === 'profile' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-2 text-xs">
-          <p><span className="font-semibold">Manufacturer:</span> {currentUser?.name}</p>
-          <p><span className="font-semibold">Contact:</span> {currentUser?.contactPerson || '—'}</p>
-          <p><span className="font-semibold">Email:</span> {currentUser?.email || '—'}</p>
-          <p><span className="font-semibold">Mobile:</span> {currentUser?.mobile || '—'}</p>
-        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await updateProfile(oemProfile);
+            setProfileSaved(true);
+            setTimeout(() => setProfileSaved(false), 3000);
+          }}
+          className="bg-white border border-zinc-200 rounded-xl p-5 max-w-lg space-y-3 text-xs"
+        >
+          <div>
+            <label className="font-semibold block mb-1">Manufacturer Name</label>
+            <input
+              type="text"
+              value={oemProfile.name || currentUser?.name || ''}
+              onChange={(e) => setOemProfile({ ...oemProfile, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Contact Person</label>
+            <input
+              type="text"
+              value={oemProfile.contactPerson}
+              onChange={(e) => setOemProfile({ ...oemProfile, contactPerson: e.target.value })}
+              placeholder={currentUser?.contactPerson || 'Contact name'}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Mobile</label>
+            <input
+              type="text"
+              value={oemProfile.mobile || currentUser?.mobile || ''}
+              onChange={(e) => setOemProfile({ ...oemProfile, mobile: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Email</label>
+            <input
+              type="email"
+              value={oemProfile.email || currentUser?.email || ''}
+              onChange={(e) => setOemProfile({ ...oemProfile, email: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <button type="submit" className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold">
+              Save Profile
+            </button>
+            {profileSaved && <span className="text-teal-700 font-medium">Saved</span>}
+          </div>
+        </form>
       )}
     </DashboardShell>
   );

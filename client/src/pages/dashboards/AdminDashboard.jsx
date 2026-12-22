@@ -59,8 +59,11 @@ export default function AdminDashboard() {
     vlogs,
     cms,
     leads,
+    complaints,
     users,
     adminAddService,
+    adminUpdateService,
+    adminUpdateComplaintStatus,
     adminDeleteService,
     adminAddPinCode,
     adminTogglePinCode,
@@ -73,6 +76,8 @@ export default function AdminDashboard() {
 
   const [activeTab, setActiveTab] = useState('overview');
   const [newServiceName, setNewServiceName] = useState('');
+  const [editingSvc, setEditingSvc] = useState(null);
+  const [newMember, setNewMember] = useState({ name: '', email: '', access: '' });
   const [newPin, setNewPin] = useState({ pinCode: '', city: '', area: '' });
   const [newVlog, setNewVlog] = useState({
     title: '',
@@ -212,7 +217,23 @@ export default function AdminDashboard() {
                     <div className="font-medium">{b.customerName}</div>
                     <div className="text-zinc-500">{b.source} • PIN {b.pinCode}</div>
                   </td>
-                  <td className="p-3">{b.serviceCategory}</td>
+                  <td className="p-3">
+                    <div>{b.serviceCategory}</div>
+                    {(b.imageUrl || b.beforeAfterImageUrl) && (
+                      <div className="flex gap-2 mt-1">
+                        {b.imageUrl && (
+                          <a href={b.imageUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-700 underline">
+                            Issue Photo
+                          </a>
+                        )}
+                        {b.beforeAfterImageUrl && (
+                          <a href={b.beforeAfterImageUrl} target="_blank" rel="noopener noreferrer" className="text-teal-700 underline">
+                            After Photo
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td className="p-3">
                     <select
                       value={b.assignedTechId}
@@ -232,7 +253,17 @@ export default function AdminDashboard() {
                       ))}
                     </select>
                   </td>
-                  <td className="p-3 font-semibold text-cyan-700">{b.status}</td>
+                  <td className="p-3">
+                    <select
+                      value={b.status}
+                      onChange={(e) => updateBookingStatus(b.ticketId, { status: e.target.value })}
+                      className="px-2 py-1 rounded border border-zinc-300 bg-white font-semibold text-cyan-700"
+                    >
+                      {['Pending', 'Assigned', 'In Progress', 'Completed', 'Cancelled'].map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="p-3">
                     <button
                       type="button"
@@ -274,18 +305,69 @@ export default function AdminDashboard() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {services.map((s) => (
-              <div key={s.id} className="bg-white border border-zinc-200 rounded-xl p-4 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-sm">{s.name}</p>
-                  <p className="text-zinc-500">Base: ₹{s.basePrice}</p>
+              <div key={s.id} className="bg-white border border-zinc-200 rounded-xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold text-sm">{s.name}</p>
+                    <p className="text-zinc-500">Base: ₹{s.basePrice}</p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingSvc(
+                          editingSvc?.id === s.id
+                            ? null
+                            : { id: s.id, basePrice: s.basePrice, subText: (s.subServices || []).join(', ') }
+                        )
+                      }
+                      className="px-2 py-1 rounded border border-zinc-300 text-[11px] font-medium hover:bg-zinc-50"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adminDeleteService(s.id)}
+                      className="p-1.5 rounded hover:bg-red-50 text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => adminDeleteService(s.id)}
-                  className="p-1.5 rounded hover:bg-red-50 text-red-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {editingSvc?.id === s.id && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      await adminUpdateService(s.id, {
+                        basePrice: Number(editingSvc.basePrice || 0),
+                        subServices: editingSvc.subText
+                          .split(',')
+                          .map((x) => x.trim())
+                          .filter(Boolean),
+                      });
+                      setEditingSvc(null);
+                    }}
+                    className="pt-2 border-t border-zinc-100 space-y-2"
+                  >
+                    <input
+                      type="number"
+                      value={editingSvc.basePrice}
+                      onChange={(e) => setEditingSvc({ ...editingSvc, basePrice: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded border border-zinc-300"
+                      placeholder="Base Price"
+                    />
+                    <input
+                      type="text"
+                      value={editingSvc.subText}
+                      onChange={(e) => setEditingSvc({ ...editingSvc, subText: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded border border-zinc-300"
+                      placeholder="Comma-separated sub-services"
+                    />
+                    <button type="submit" className="px-3 py-1 rounded bg-zinc-950 text-white font-semibold">
+                      Save
+                    </button>
+                  </form>
+                )}
               </div>
             ))}
           </div>
@@ -374,7 +456,7 @@ export default function AdminDashboard() {
                   <td className="p-3 font-semibold">{t.name}</td>
                   <td className="p-3">{t.skills?.join(', ') || '—'}</td>
                   <td className="p-3">{t.pinCodes?.join(', ') || '—'}</td>
-                  <td className="p-3">
+                  <td className="p-3 space-y-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -391,6 +473,18 @@ export default function AdminDashboard() {
                     >
                       {t.kycStatus}
                     </button>
+                    {t.kycDocumentUrl && (
+                      <div>
+                        <a
+                          href={t.kycDocumentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-cyan-700 underline text-[11px]"
+                        >
+                          View KYC
+                        </a>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -454,6 +548,16 @@ export default function AdminDashboard() {
               className="w-full px-3 py-2 rounded-lg border border-zinc-300"
               required
             />
+            <select
+              value={newVlog.category}
+              onChange={(e) => setNewVlog({ ...newVlog, category: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
+            >
+              <option value="Service Tips">Service Tips</option>
+              <option value="Customer Awareness">Customer Awareness</option>
+              <option value="Technician Stories">Technician Stories</option>
+              <option value="ONIT Activities">ONIT Activities</option>
+            </select>
             <input
               type="url"
               placeholder="YouTube URL (https://youtube.com/...)"
@@ -549,21 +653,48 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'reports' && (
-        <div className="bg-white border border-zinc-200 rounded-xl p-5 text-xs space-y-3">
-          <h2 className="font-semibold text-sm">Website Enquiry Leads</h2>
-          {leads.length === 0 ? (
-            <p className="text-zinc-500">No enquiries yet.</p>
-          ) : (
-            leads.map((l) => (
-              <div key={l.id} className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex justify-between">
-                <div>
-                  <p className="font-semibold">{l.name} ({l.phone})</p>
-                  <p className="text-zinc-600">{l.subject}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3">
+            <h2 className="font-semibold text-sm">Website Enquiry Leads</h2>
+            {leads.length === 0 ? (
+              <p className="text-zinc-500">No enquiries yet.</p>
+            ) : (
+              leads.map((l) => (
+                <div key={l.id} className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex justify-between">
+                  <div>
+                    <p className="font-semibold">{l.name} ({l.phone})</p>
+                    <p className="text-zinc-600">{l.subject}</p>
+                  </div>
+                  <span className="text-zinc-500">{l.createdAt}</span>
                 </div>
-                <span className="text-zinc-500">{l.createdAt}</span>
-              </div>
-            ))
-          )}
+              ))
+            )}
+          </div>
+
+          <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3">
+            <h2 className="font-semibold text-sm">Customer & B2B Complaints</h2>
+            {complaints.length === 0 ? (
+              <p className="text-zinc-500">No complaints logged.</p>
+            ) : (
+              complaints.map((c) => (
+                <div key={c.id} className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex justify-between items-center gap-3">
+                  <div>
+                    <p className="font-semibold">{c.id} • {c.raisedBy} ({c.ticketId})</p>
+                    <p className="text-zinc-600">{c.subject}</p>
+                  </div>
+                  <select
+                    value={c.status}
+                    onChange={(e) => adminUpdateComplaintStatus(c.id, e.target.value)}
+                    className="px-2 py-1 rounded border border-zinc-300 bg-white font-semibold text-cyan-700"
+                  >
+                    <option value="Open">Open</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Resolved">Resolved</option>
+                  </select>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
@@ -739,30 +870,120 @@ export default function AdminDashboard() {
               className="w-full px-3 py-2 rounded-lg border border-zinc-300"
             />
           </div>
+          <div>
+            <label className="font-semibold block mb-1">Office Address</label>
+            <input
+              type="text"
+              value={cms.officeAddress || ''}
+              onChange={(e) => adminUpdateCms({ officeAddress: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold block mb-1">Office Phones</label>
+              <input
+                type="text"
+                value={cms.officePhones || ''}
+                onChange={(e) => adminUpdateCms({ officePhones: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Office Email</label>
+              <input
+                type="email"
+                value={cms.officeEmail || ''}
+                onChange={(e) => adminUpdateCms({ officeEmail: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Terms & Conditions</label>
+            <textarea
+              rows={3}
+              value={cms.termsText || ''}
+              onChange={(e) => adminUpdateCms({ termsText: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
+          <div>
+            <label className="font-semibold block mb-1">Privacy Policy</label>
+            <textarea
+              rows={3}
+              value={cms.privacyText || ''}
+              onChange={(e) => adminUpdateCms({ privacyText: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+            />
+          </div>
         </div>
       )}
 
       {activeTab === 'rbac' && (
-        <div className="space-y-2 text-xs">
-          {teamMembers.map((m) => (
-            <div key={m.id} className="bg-white border border-zinc-200 rounded-xl p-4 flex justify-between items-center">
-              <div>
-                <p className="font-semibold">{m.name} ({m.email})</p>
-                <p className="text-zinc-500">Permissions: {m.access}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newMember.name || !newMember.email || !newMember.access) return;
+              await adminUpdateCms({
+                teamMembers: [...teamMembers, { id: `TM-${Date.now()}`, ...newMember }],
+              });
+              setNewMember({ name: '', email: '', access: '' });
+            }}
+            className="bg-white border border-zinc-200 rounded-xl p-5 space-y-3 h-fit"
+          >
+            <h2 className="font-semibold text-sm">Add Team Member</h2>
+            <input
+              type="text"
+              placeholder="Member Name"
+              value={newMember.name}
+              onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              required
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              value={newMember.email}
+              onChange={(e) => setNewMember({ ...newMember, email: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Permissions (e.g. Bookings, Vlogs, Reviews)"
+              value={newMember.access}
+              onChange={(e) => setNewMember({ ...newMember, access: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300"
+              required
+            />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-zinc-950 text-white font-semibold">
+              Grant Access
+            </button>
+          </form>
+
+          <div className="space-y-2">
+            {teamMembers.map((m) => (
+              <div key={m.id} className="bg-white border border-zinc-200 rounded-xl p-4 flex justify-between items-center">
+                <div>
+                  <p className="font-semibold">{m.name} ({m.email})</p>
+                  <p className="text-zinc-500">Permissions: {m.access}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    adminUpdateCms({
+                      teamMembers: teamMembers.filter((x) => x.id !== m.id),
+                    })
+                  }
+                  className="text-red-600 font-semibold"
+                >
+                  Revoke
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  adminUpdateCms({
-                    teamMembers: teamMembers.filter((x) => x.id !== m.id),
-                  })
-                }
-                className="text-red-600 font-semibold"
-              >
-                Revoke
-              </button>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </DashboardShell>
