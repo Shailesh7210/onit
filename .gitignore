@@ -5,3 +5,7 @@ server/.env
 client/.env
 server/data/local-db.json
 .vercel/
+.wwebjs_auth/
+.wwebjs_cache/
+server/.wwebjs_auth/
+server/.wwebjs_cache/
