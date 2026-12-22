@@ -2,11 +2,16 @@
   "name": "onit-services-monorepo",
   "private": true,
   "version": "1.0.0",
+  "engines": {
+    "node": ">=20 <25"
+  },
   "scripts": {
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
+    "start": "npm --prefix server run start",
     "start:server": "npm --prefix server run start",
     "build:client": "npm --prefix client run build",
-    "preview:client": "npm --prefix client run preview"
+    "preview:client": "npm --prefix client run preview",
+    "render:build": "npm --prefix client install --include=dev && npm --prefix client run build && npm --prefix server install --omit=dev"
   }
 }

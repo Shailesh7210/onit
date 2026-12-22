@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { connectDB, isDbConnected } from './config/db.js';
@@ -23,7 +24,7 @@ const PORT = process.env.PORT || 5000;
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL ? [process.env.CLIENT_URL, 'http://localhost:5173'] : true,
+    origin: true,
     credentials: true,
   })
 );
@@ -62,6 +63,15 @@ app.use('/api/v1/chatbot', chatbotRoutes);
 app.use('/api/v1/payments', paymentsRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);
 app.use('/api/v1/upload', uploadRoutes);
+
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+if (!process.env.VERCEL && fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    return res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
 
 if (!process.env.VERCEL) {
   ensureInitialized().then(() => {
