@@ -12,6 +12,7 @@ const providerProfileSchema = new mongoose.Schema(
     availability: { type: String, enum: ['Available', 'Busy', 'Offline'], default: 'Available' },
     kycStatus: { type: String, enum: ['Pending', 'Verified', 'Rejected'], default: 'Pending' },
     kycDocumentName: { type: String, default: '' },
+    kycDocumentUrl: { type: String, default: '' },
     earnings: { type: Number, default: 0 },
   },
   { timestamps: true }

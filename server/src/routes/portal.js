@@ -38,6 +38,16 @@ router.post('/complaints', optionalAuth, async (req, res) => {
   }
 });
 
+router.patch('/complaints/:id', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const complaint = await store.updateComplaintStatus(req.params.id, req.body.status);
+    if (!complaint) return res.status(404).json({ error: 'Complaint not found' });
+    return res.json({ complaint });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.patch('/provider/profile', requireAuth, requireRole('provider'), async (req, res) => {
   try {
     const provider = await store.updateProviderByUser(req.user.sub, req.body);
@@ -52,6 +62,16 @@ router.post('/admin/services', requireAuth, requireRole('admin'), async (req, re
   try {
     const service = await store.addService(req.body);
     return res.status(201).json({ service });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/admin/services/:id', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const service = await store.updateService(req.params.id, req.body);
+    if (!service) return res.status(404).json({ error: 'Service not found' });
+    return res.json({ service });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

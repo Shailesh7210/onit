@@ -62,9 +62,31 @@ router.post('/bulk', optionalAuth, async (req, res) => {
 
 router.patch('/:ticketId', requireAuth, async (req, res) => {
   try {
-    const updated = await store.updateBooking(req.params.ticketId, req.body);
-    if (!updated) return res.status(404).json({ error: 'Booking not found' });
+    const existing = await store.findBooking(req.params.ticketId);
+    if (!existing) return res.status(404).json({ error: 'Booking not found' });
+
+    if (req.user.role === 'provider' && req.body.status === 'Completed') {
+      const providedPin = String(req.body.completionPin || '').trim();
+      if (!providedPin || providedPin !== String(existing.completionCode)) {
+        return res.status(400).json({ error: 'Invalid 4-digit Completion PIN' });
+      }
+    }
+
+    const { completionPin, ...updates } = req.body;
+    const updated = await store.updateBooking(req.params.ticketId, updates);
     await notifyBookingEvent('BOOKING_UPDATED', updated);
+    return res.json({ booking: updated });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/:ticketId/reject', requireAuth, async (req, res) => {
+  try {
+    const techId = String(req.body.techId || '').trim();
+    if (!techId) return res.status(400).json({ error: 'techId is required' });
+    const updated = await store.rejectBooking(req.params.ticketId, techId);
+    if (!updated) return res.status(404).json({ error: 'Booking not found' });
     return res.json({ booking: updated });
   } catch (err) {
     return res.status(500).json({ error: err.message });

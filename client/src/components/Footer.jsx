@@ -1,11 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail } from 'lucide-react';
-import { COMPANY_INFO } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
 export default function Footer() {
-  const { setLegalModal } = useApp();
+  const { setLegalModal, cms } = useApp();
 
   return (
     <footer className="bg-zinc-950 text-zinc-300 border-t border-zinc-800">
@@ -19,7 +18,7 @@ export default function Footer() {
             />
             <div>
               <p className="text-base font-bold text-white">ONIT Services</p>
-              <p className="text-xs text-cyan-400">{COMPANY_INFO.tagline}</p>
+              <p className="text-xs text-cyan-400">{cms.heroHeading}</p>
             </div>
           </div>
         </div>
@@ -64,16 +63,16 @@ export default function Footer() {
           <ul className="space-y-2.5 text-sm">
             <li className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <span>{COMPANY_INFO.address}</span>
+              <span>{cms.officeAddress}</span>
             </li>
             <li className="flex items-center gap-2">
               <Phone className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>{COMPANY_INFO.phones.join(', ')}</span>
+              <span>{cms.officePhones}</span>
             </li>
             <li className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-cyan-400 shrink-0" />
-              <a href={`mailto:${COMPANY_INFO.email}`} className="hover:text-cyan-400">
-                {COMPANY_INFO.email}
+              <a href={`mailto:${cms.officeEmail}`} className="hover:text-cyan-400">
+                {cms.officeEmail}
               </a>
             </li>
           </ul>

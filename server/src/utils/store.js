@@ -204,19 +204,29 @@ export async function ensureSeeded() {
   }
   if ((await Lead.countDocuments()) === 0) await Lead.insertMany(SEED_LEADS);
 
-  const cmsDoc = await CmsContent.findOne({ key: 'main' });
+  const cmsDoc = await CmsContent.findOne({ key: 'main' }).lean();
   if (!cmsDoc) {
     await CmsContent.create(SEED_CMS);
-  } else if (!cmsDoc.chatbotFaqs?.length) {
-    cmsDoc.chatbotFaqs = SEED_CMS.chatbotFaqs;
-    cmsDoc.notificationSettings = SEED_CMS.notificationSettings;
-    cmsDoc.teamMembers = SEED_CMS.teamMembers;
-    await cmsDoc.save();
+  } else {
+    const patch = {};
+    if (!cmsDoc.chatbotFaqs?.length) {
+      patch.chatbotFaqs = SEED_CMS.chatbotFaqs;
+      patch.notificationSettings = SEED_CMS.notificationSettings;
+      patch.teamMembers = SEED_CMS.teamMembers;
+    }
+    if (!cmsDoc.officeAddress) {
+      patch.officeAddress = SEED_CMS.officeAddress;
+      patch.officePhones = SEED_CMS.officePhones;
+      patch.officeEmail = SEED_CMS.officeEmail;
+    }
+    if (Object.keys(patch).length > 0) {
+      await CmsContent.updateOne({ key: 'main' }, { $set: patch });
+    }
   }
 }
 
 function maskTechnicians(list) {
-  return list.map(({ id, userId, name, skills, pinCodes, rating, availability, completedJobs, kycStatus, earnings }) => ({
+  return list.map(({ id, userId, name, skills, pinCodes, rating, availability, completedJobs, kycStatus, kycDocumentName, kycDocumentUrl, earnings }) => ({
     id,
     userId: userId ? String(userId) : '',
     name,
@@ -226,6 +236,8 @@ function maskTechnicians(list) {
     availability,
     completedJobs,
     kycStatus,
+    kycDocumentName: kycDocumentName || '',
+    kycDocumentUrl: kycDocumentUrl || '',
     earnings,
   }));
 }
@@ -292,6 +304,7 @@ export const store = {
           (b) =>
             (techId && b.assignedTechId === techId) ||
             (b.status === 'Pending' &&
+              !b.rejectedTechIds?.includes(techId) &&
               skills.includes(b.serviceCategory) &&
               pins.includes(b.pinCode))
         );
@@ -332,7 +345,10 @@ export const store = {
       const bookings = db.bookings.filter(
         (b) =>
           (techId && b.assignedTechId === techId) ||
-          (b.status === 'Pending' && skills.includes(b.serviceCategory) && pins.includes(b.pinCode))
+          (b.status === 'Pending' &&
+            !b.rejectedTechIds?.includes(techId) &&
+            skills.includes(b.serviceCategory) &&
+            pins.includes(b.pinCode))
       );
       return {
         bookings,
@@ -440,7 +456,7 @@ export const store = {
 
   async updateProviderByUser(userId, updates) {
     const allowed = {};
-    ['skills', 'pinCodes', 'availability', 'kycDocumentName'].forEach((k) => {
+    ['skills', 'pinCodes', 'availability', 'kycDocumentName', 'kycDocumentUrl'].forEach((k) => {
       if (updates[k] !== undefined) allowed[k] = updates[k];
     });
     if (isDbConnected()) {
@@ -503,6 +519,7 @@ export const store = {
       preferredDate: payload.preferredDate,
       preferredTime: payload.preferredTime,
       imageName: payload.imageName || '',
+      imageUrl: payload.imageUrl || '',
       status: matchedTech ? 'Assigned' : 'Pending',
       assignedTechId: matchedTech ? matchedTech.id : '',
       assignedTechName: matchedTech ? matchedTech.name : 'Unassigned',
@@ -528,13 +545,56 @@ export const store = {
 
   async updateBooking(ticketId, updates) {
     const tid = ticketId.trim().toUpperCase();
+    const existing = await this.findBooking(tid);
+    if (!existing) return null;
+
+    let updated;
     if (isDbConnected()) {
-      return Booking.findOneAndUpdate({ ticketId: tid }, updates, { new: true }).lean();
+      updated = await Booking.findOneAndUpdate({ ticketId: tid }, updates, { new: true }).lean();
+    } else {
+      const db = readLocalDb();
+      const idx = db.bookings.findIndex((b) => b.ticketId === tid);
+      if (idx === -1) return null;
+      db.bookings[idx] = { ...db.bookings[idx], ...updates };
+      writeLocalDb(db);
+      updated = db.bookings[idx];
+    }
+
+    if (existing.status !== 'Completed' && updated.status === 'Completed' && updated.assignedTechId) {
+      if (isDbConnected()) {
+        await ProviderProfile.updateOne(
+          { id: updated.assignedTechId },
+          { $inc: { completedJobs: 1, earnings: updated.amount || 0 } }
+        );
+      } else {
+        const db = readLocalDb();
+        const tIdx = db.technicians.findIndex((t) => t.id === updated.assignedTechId);
+        if (tIdx !== -1) {
+          db.technicians[tIdx].completedJobs = (db.technicians[tIdx].completedJobs || 0) + 1;
+          db.technicians[tIdx].earnings = (db.technicians[tIdx].earnings || 0) + (updated.amount || 0);
+          writeLocalDb(db);
+        }
+      }
+    }
+
+    return updated;
+  },
+
+  async rejectBooking(ticketId, techId) {
+    const tid = ticketId.trim().toUpperCase();
+    if (isDbConnected()) {
+      return Booking.findOneAndUpdate(
+        { ticketId: tid },
+        { $addToSet: { rejectedTechIds: techId } },
+        { new: true }
+      ).lean();
     }
     const db = readLocalDb();
     const idx = db.bookings.findIndex((b) => b.ticketId === tid);
     if (idx === -1) return null;
-    db.bookings[idx] = { ...db.bookings[idx], ...updates };
+    const prev = db.bookings[idx].rejectedTechIds || [];
+    if (!prev.includes(techId)) prev.push(techId);
+    db.bookings[idx].rejectedTechIds = prev;
     writeLocalDb(db);
     return db.bookings[idx];
   },
@@ -600,6 +660,16 @@ export const store = {
     return cmp;
   },
 
+  async updateComplaintStatus(id, status) {
+    if (isDbConnected()) return Complaint.findOneAndUpdate({ id }, { status }, { new: true }).lean();
+    const db = readLocalDb();
+    const idx = db.complaints.findIndex((c) => c.id === id);
+    if (idx === -1) return null;
+    db.complaints[idx].status = status;
+    writeLocalDb(db);
+    return db.complaints[idx];
+  },
+
   async addLead(payload) {
     const lead = {
       id: `LEAD-${Date.now()}`,
@@ -629,6 +699,18 @@ export const store = {
     db.services.push(svc);
     writeLocalDb(db);
     return svc;
+  },
+
+  async updateService(id, updates) {
+    if (isDbConnected()) {
+      return ServiceCategory.findOneAndUpdate({ id }, updates, { new: true }).lean();
+    }
+    const db = readLocalDb();
+    const idx = db.services.findIndex((s) => s.id === id);
+    if (idx === -1) return null;
+    db.services[idx] = { ...db.services[idx], ...updates };
+    writeLocalDb(db);
+    return db.services[idx];
   },
 
   async deleteService(id) {

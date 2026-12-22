@@ -432,6 +432,9 @@ export const SEED_CMS = {
   qrSubtitle: 'Scan the QR code, select the service and book your ticket.',
   aboutSummary:
     'ONIT Services connects households, corporate clients, OEMs, and verified technicians on one centralized service management platform.',
+  officeAddress: 'GC52, Aditya Gold Crest, Indirapuram, Ghaziabad - 201014 (UP)',
+  officePhones: '9148236080, 7204027477',
+  officeEmail: 'services.onit@gmail.com',
   termsText:
     '1. Service bookings are subject to technician availability in the selected PIN code.\n2. Inspection/visiting charges apply if repair is declined after diagnosis.\n3. Warranty calls for OEM partners require valid serial/invoice verification.\n4. Customer personal details are shared only with the assigned technician for job completion.',
   privacyText:

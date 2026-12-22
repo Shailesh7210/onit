@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
-  const { services, currentUser, createBooking } = useApp();
+  const { services, currentUser, createBooking, uploadFileToCloud } = useApp();
 
   const defaultCat =
     services.find((s) => s.name === initialCategoryName) || services[0];
@@ -22,7 +22,9 @@ export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
     preferredDate: new Date().toISOString().slice(0, 10),
     preferredTime: '10:00 AM',
     imageName: '',
+    imageUrl: '',
   });
+  const [uploadingImg, setUploadingImg] = useState(false);
 
   const [ticket, setTicket] = useState(null);
   const [error, setError] = useState('');
@@ -315,17 +317,34 @@ export function ServiceBookingForm({ initialCategoryName = '', onClose }) {
         </label>
         <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-zinc-300 text-xs text-zinc-600 cursor-pointer hover:border-cyan-600">
           <Upload className="w-4 h-4 text-cyan-600" />
-          <span>{form.imageName || 'Choose photo'}</span>
+          <span>
+            {uploadingImg
+              ? 'Uploading...'
+              : form.imageUrl
+              ? `Uploaded: ${form.imageName}`
+              : form.imageName || 'Choose photo'}
+          </span>
           <input
             type="file"
             accept="image/*"
             className="hidden"
-            onChange={(e) =>
-              setForm({
-                ...form,
-                imageName: e.target.files?.[0]?.name || '',
-              })
-            }
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              setUploadingImg(true);
+              try {
+                const res = await uploadFileToCloud(file, 'onit_bookings');
+                setForm((prev) => ({
+                  ...prev,
+                  imageName: file.name,
+                  imageUrl: res.url || '',
+                }));
+              } catch {
+                setForm((prev) => ({ ...prev, imageName: file.name }));
+              } finally {
+                setUploadingImg(false);
+              }
+            }}
           />
         </label>
       </div>
