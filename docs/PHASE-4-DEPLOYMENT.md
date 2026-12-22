@@ -1,16 +1,31 @@
-# Phase 4 — Testing & Vercel Deployment
+# Phase 4 — Testing & Render Deployment
 
 ## Objective
-Validate end-to-end flows, secure endpoints, and deploy on Vercel with production environment variables.
+Validate end-to-end flows and deploy ONIT Services as a single unified **Render Web Service** (serving both the Node.js API + ReactJS `client/dist` frontend).
 
-## Testing Checklist
-- Responsive layout verification (Mobile 375px, Tablet 768px, Desktop 1280px+).
-- Booking flow & dynamic form validation across all 9 categories.
-- Role-based access control verification across all 5 dashboards.
-- Razorpay test-mode payment + webhook verification.
-- Gemini chatbot fallback & rate-limit validation.
+---
 
-## Vercel Deployment Structure
-- `vercel.json` routing `/api/*` to the Node.js Express serverless entry and `/*` to the React Vite SPA build (`client/dist`).
-- Production environment variables configured in Vercel Project Settings from `server/.env` and `client/.env`.
-- Production QR code automatically points to `window.location.origin + '/book'` (or `VITE_PUBLIC_SITE_URL`).
+## Render Deployment Configuration
+A [render.yaml](file:///c:/Users/shailesh/Desktop/onit/render.yaml) blueprint is included at the repository root:
+
+- **Service Type:** Web Service (Node)
+- **Build Command:** `npm run render:build`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/v1/health`
+
+### Required Environment Variables in Render Dashboard
+Copy these from `server/.env` into **Render → Service → Environment**:
+- `NODE_ENV=production`
+- `MONGO_URL` (your MongoDB Atlas URI)
+- `JWT_SECRET` (strong random secret)
+- `GEMINI_API_KEY`
+- `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET`
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- `CLIENT_URL` (your Render URL, e.g., `https://onit-services.onrender.com`)
+
+### MongoDB Atlas Network Access
+In MongoDB Atlas → **Network Access**, allow Render outbound IPs (or add `0.0.0.0/0` so Render containers can connect to `onit_services`).
+
+### WhatsApp Web (`whatsapp-web.js`) Note on Render
+- `whatsapp-web.js` runs Chromium via Puppeteer. On Render's free/starter plans, ensure `puppeteer` installs Chromium (`npx --prefix server puppeteer browsers install chrome` if needed) or use a Starter+ instance with sufficient RAM (512 MB+ recommended).
+- Super Admin logs in at `/login`, opens **WhatsApp QR**, clicks **Connect & Generate QR**, and scans from WhatsApp → Linked Devices.
